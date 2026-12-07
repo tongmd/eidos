@@ -1,0 +1,152 @@
+{
+  "episodes": 80,
+  "seed": 42,
+  "suites": [
+    {
+      "name": "Noisy-BOED",
+      "methods": [
+        {
+          "method": "Eidos (Full Wake–Sleep)",
+          "sample_efficiency_auc": 0.9616071428571423,
+          "ece": 0.045433727346259084,
+          "mean_query_cost": 13.4375,
+          "steps": 1075,
+          "steps_per_second": 4834.943811139017,
+          "ms_per_step": 0.20682763627906978
+        },
+        {
+          "method": "Random Sampling",
+          "sample_efficiency_auc": 0.8931547619047613,
+          "ece": 0.03370158488147468,
+          "mean_query_cost": 14.0,
+          "steps": 1120,
+          "steps_per_second": 105234.72276053228,
+          "ms_per_step": 0.009502566964285714
+        },
+        {
+          "method": "No-Reorg (Bayesian Only)",
+          "sample_efficiency_auc": 0.9636904761904755,
+          "ece": 0.04289421311917542,
+          "mean_query_cost": 13.4875,
+          "steps": 1079,
+          "steps_per_second": 4992.523568713592,
+          "ms_per_step": 0.2002995050973123
+        },
+        {
+          "method": "Uniform-Query (No BOED)",
+          "sample_efficiency_auc": 0.9133928571428566,
+          "ece": 0.05039869901514505,
+          "mean_query_cost": 14.0,
+          "steps": 1120,
+          "steps_per_second": 25602.267629418606,
+          "ms_per_step": 0.039059040178571425
+        }
+      ]
+    },
+    {
+      "name": "PhaseShift-Physics",
+      "methods": [
+        {
+          "method": "Eidos (Full Wake–Sleep)",
+          "recovery_rate": 1.0,
+          "mean_recovery_latency": 5.275,
+          "steps": 582,
+          "steps_per_second": 25165.844863462968,
+          "ms_per_step": 0.0397363969072165
+        },
+        {
+          "method": "Random Sampling",
+          "recovery_rate": 0.0,
+          "steps": 1040,
+          "steps_per_second": 953108.8761929899,
+          "ms_per_step": 0.0010491980769230767
+        },
+        {
+          "method": "No-Reorg (Bayesian Only)",
+          "recovery_rate": 0.0,
+          "steps": 1040,
+          "steps_per_second": 1133463.1003267425,
+          "ms_per_step": 0.0008822519230769232
+        },
+        {
+          "method": "Uniform-Query (No BOED)",
+          "recovery_rate": 0.9,
+          "mean_recovery_latency": 6.180555555555555,
+          "steps": 760,
+          "steps_per_second": 47505.19588079947,
+          "ms_per_step": 0.02105032894736842
+        }
+      ]
+    },
+    {
+      "name": "CompoLib-Synth",
+      "methods": [
+        {
+          "method": "Eidos (Full Wake–Sleep)",
+          "mdl_compression_ratio": 1.6455253901533378,
+          "steps": 480,
+          "steps_per_second": 6199.754781615769,
+          "ms_per_step": 0.16129670208333333
+        },
+        {
+          "method": "Random Sampling",
+          "mdl_compression_ratio": 1.0,
+          "steps": 480,
+          "steps_per_second": 26115.2248333155,
+          "ms_per_step": 0.038291839583333334
+        },
+        {
+          "method": "No-Reorg (Bayesian Only)",
+          "mdl_compression_ratio": 1.0,
+          "steps": 480,
+          "steps_per_second": 17737.32157501651,
+          "ms_per_step": 0.05637829791666667
+        },
+        {
+          "method": "Uniform-Query (No BOED)",
+          "mdl_compression_ratio": 1.6455253901533378,
+          "steps": 480,
+          "steps_per_second": 11746.340134072725,
+          "ms_per_step": 0.08513290000000001
+        }
+      ]
+    },
+    {
+      "name": "SpecDisambig",
+      "methods": [
+        {
+          "method": "Eidos (Full Wake–Sleep)",
+          "one_shot_rate": 1.0,
+          "hard_falsification_accuracy": 1.0,
+          "steps": 80,
+          "steps_per_second": 197632.36427597384,
+          "ms_per_step": 0.0050599
+        },
+        {
+          "method": "Random Sampling",
+          "one_shot_rate": 0.0875,
+          "hard_falsification_accuracy": 1.0,
+          "steps": 80,
+          "steps_per_second": 245964.64258262873,
+          "ms_per_step": 0.004065625000000001
+        },
+        {
+          "method": "No-Reorg (Bayesian Only)",
+          "one_shot_rate": 1.0,
+          "hard_falsification_accuracy": 1.0,
+          "steps": 80,
+          "steps_per_second": 187225.59748368798,
+          "ms_per_step": 0.00534115
+        },
+        {
+          "method": "Uniform-Query (No BOED)",
+          "one_shot_rate": 0.1125,
+          "hard_falsification_accuracy": 1.0,
+          "steps": 80,
+          "steps_per_second": 211198.25972633983,
+          "ms_per_step": 0.0047348875
+        }
+      ]
+    }
+  ]
+}

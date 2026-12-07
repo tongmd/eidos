@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  rust:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format, lint, test, build, and run the local oracle
+        shell: bash
+        run: |
+          unset CC CXX CPPFLAGS LDFLAGS
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --locked --release
+          eidos_ci_dir="$(mktemp -d)"
+          ./target/release/eidos run --db "$eidos_ci_dir/ci.db" --workdir "$eidos_ci_dir"
+          ./target/release/eidos replay --db "$eidos_ci_dir/ci.db" --at 1 > "$eidos_ci_dir/replay.json"
+          ./target/release/eidos export --db "$eidos_ci_dir/ci.db" --format dot --output "$eidos_ci_dir/library.dot"

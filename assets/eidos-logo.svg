@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <radialGradient id="eidosBg" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#131D2E"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </radialGradient>
+    <linearGradient id="emeraldWave" x1="20" y1="88" x2="236" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="goldCore" x1="128" y1="76" x2="128" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="crystalFacet" x1="128" y1="36" x2="128" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#94A3B8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.65"/>
+    </linearGradient>
+    <radialGradient id="prismGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.35"/>
+      <stop offset="60%" stop-color="#F59E0B" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#eidosBg)"/>
+  <circle cx="128" cy="128" r="88" fill="url(#prismGlow)"/>
+  <!-- Voice 1: Smooth Wave (Story / Empirical Signal) -->
+  <path d="M 24 94 C 72 80, 92 152, 128 152 C 164 152, 184 96, 232 96" stroke="url(#emeraldWave)" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <!-- Voice 2: Ivory Crystalline Ribbon (Mathematical Structure) -->
+  <path d="M 24 176 C 72 162, 92 104, 128 104 C 164 104, 184 166, 232 178" stroke="#E2E8F0" stroke-width="9" stroke-linecap="round" fill="none" opacity="0.88"/>
+  <!-- Voice 3: Angular Circuit Trace (Program / Code) -->
+  <path d="M 142 128 L 176 94 L 204 94 L 232 66" stroke="#34D399" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Outer Invariant Crystal Prism -->
+  <polygon points="128,38 176,128 128,218 80,128" fill="#0F172A" fill-opacity="0.62" stroke="url(#crystalFacet)" stroke-width="5" stroke-linejoin="round"/>
+  <line x1="128" y1="38" x2="128" y2="218" stroke="#E2E8F0" stroke-opacity="0.3" stroke-width="2"/>
+  <!-- Inner Golden Eidos Core -->
+  <polygon points="128,74 156,128 128,182 100,128" fill="url(#goldCore)" stroke="#FEF3C7" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Central Emerald Focal Eye -->
+  <polygon points="128,104 146,128 128,152 110,128" fill="#10B981" stroke="#A7F3D0" stroke-width="2" stroke-linejoin="round"/>
+  <line x1="128" y1="104" x2="128" y2="152" stroke="#ECFDF5" stroke-width="2" opacity="0.85"/>
+</svg>

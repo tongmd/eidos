@@ -1,0 +1,18 @@
+[package]
+name = "eidos-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+rayon.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+rand_distr.workspace = true
+egg = "0.9"
+ordered-float = "4"
+libm = "0.2"
