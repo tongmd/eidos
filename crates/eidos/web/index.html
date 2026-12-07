@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="eidos-mode" content="static">
 <meta name="theme-color" content="#F7F5F0">
-<meta name="description" content="Eidos · 格物 — Epistemic OS and Auto-Research Engine">
-<meta property="og:title" content="Eidos · 格物">
+<meta name="description" content="Eidos — Epistemic OS and Auto-Research Engine">
+<meta property="og:title" content="Eidos">
 <meta property="og:description" content="Observe, abstract, question, reorganize, and learn.">
-<meta property="og:image" content="https://eidos.stonezhang.com/eidos-banner.png">
+<meta property="og:image" content="https://eidos.stonezhang.com/eidos-banner.png?v=20261207g">
 <link rel="shortcut icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22none%22%3E%0A%20%20%3Crect%20width%3D%22256%22%20height%3D%22256%22%20rx%3D%2252%22%20fill%3D%22%23141517%22%2F%3E%0A%20%20%3C!--%20Outer%20precision%20aperture%20arc%20--%3E%0A%20%20%3Cpath%20d%3D%22M%20203.5%20100.5%20A%2080%2080%200%201%200%20203.5%20155.5%22%20stroke%3D%22%23F7F5F0%22%20stroke-width%3D%2214%22%20stroke-linecap%3D%22butt%22%2F%3E%0A%20%20%3C!--%20Inner%20E-aperture%20arc%20%2B%20bar%20--%3E%0A%20%20%3Cpath%20d%3D%22M%20167%2089%20A%2055%2055%200%201%200%20128%20183%22%20stroke%3D%22%23F7F5F0%22%20stroke-width%3D%2214%22%20stroke-linecap%3D%22butt%22%2F%3E%0A%20%20%3Cline%20x1%3D%2273%22%20y1%3D%22128%22%20x2%3D%22122%22%20y2%3D%22128%22%20stroke%3D%22%23F7F5F0%22%20stroke-width%3D%2214%22%20stroke-linecap%3D%22butt%22%2F%3E%0A%20%20%3C!--%20Single%20vermilion%20focal%20point%20--%3E%0A%20%20%3Ccircle%20cx%3D%22166%22%20cy%3D%22128%22%20r%3D%2214%22%20fill%3D%22%23C84B31%22%2F%3E%0A%3C%2Fsvg%3E">
-<title>Eidos · 格物 — Epistemic Console</title>
+<title>Eidos — Epistemic Console</title>
 <style>
 :root {
   color-scheme:light;
@@ -94,7 +94,7 @@ main{width:100%;max-width:1570px;margin:0 auto;padding:0 clamp(24px,3.3vw,56px) 
   <!-- Single vermilion focal point -->
   <circle cx="166" cy="128" r="14" fill="#C84B31"/>
 </svg>
-<div><strong>Eidos <span>· 格物</span></strong><small data-t="brand">Epistemic OS</small></div>
+<div><strong>Eidos</strong><small data-t="brand">Epistemic OS</small></div>
 </div>
 <div class="rail-label eyebrow" data-t="index">Notebook index</div>
 <nav class="nav" aria-label="Console" id="nav">
@@ -760,7 +760,7 @@ function save(format) {
   const nodes=values(s.graph?.nodes);
   if(format==='json') content=JSON.stringify(s,null,2);
   else if(format==='dot') content='digraph abstractions {\n'+nodes.map(n=>'  "'+n.id+'" [label='+JSON.stringify(n.name+'\n'+n.scope.formula)+'];\n'+n.dependencies.map(id=>'  "'+id+'" -> "'+n.id+'";\n').join('')).join('')+'}\n';
-  else {ext='md';content='# Eidos · 格物\n\nseq '+(s.seq??0)+'\n'+nodes.map(n=>'\n## '+n.name+'\n\n'+n.scope.formula+'\n\n    '+expr(n)+'\n').join('');}
+  else {ext='md';content='# Eidos\n\nseq '+(s.seq??0)+'\n'+nodes.map(n=>'\n## '+n.name+'\n\n'+n.scope.formula+'\n\n    '+expr(n)+'\n').join('');}
   const url=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
   link.href=url;link.download='eidos.'+ext;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
