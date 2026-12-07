@@ -64,7 +64,15 @@ The built-in evaluator executes the symbolic representation. Other IR variants c
 - **Audit Feed** expands rewrite expressions, extracted primitives, validated scope boundaries, and retired IDs. Export the selected historical state as DOT, Markdown, or JSON.
 - **Replay & Bench** compares two ledger cursors and displays release measurements. Inspecting a cursor also selects it for the graph and audit views.
 
-## Verified release benchmarks
+## External benchmark adapters (`adapters/`)
+
+Real scientific evaluation should adapt established third-party benchmarks rather than relying only on homegrown synthetic tests. Eidos includes `JsonlSubprocessOracle` v1 adapters in [`adapters/`](adapters/README.md) for:
+
+- **BoxingGym** ([`kanishkg/boxing-gym`](https://github.com/kanishkg/boxing-gym), ICLR 2025) — [`adapters/boxinggym_oracle.py`](adapters/boxinggym_oracle.py) across all 10 PyMC generative experimental-design environments.
+- **AI-Feynman / SRBench / LLM-SRBench** ([`SJ001/AI-Feynman`](https://github.com/SJ001/AI-Feynman), [`deep-symbolic-mathematics/llm-srbench`](https://github.com/deep-symbolic-mathematics/llm-srbench)) — [`adapters/feynman_srbench_oracle.py`](adapters/feynman_srbench_oracle.py) for physics equation discovery and regime-shift wrappers over upstream CSV tables.
+- **DiscoveryBench** ([`allenai/discoverybench`](https://github.com/allenai/discoverybench), AI2) — [`adapters/discoverybench_oracle.py`](adapters/discoverybench_oracle.py) for real-world CSV data-driven hypothesis testing.
+
+## Built-in Rust regression & ablation suite (`eidos bench`)
 
 Run on macOS arm64 with 80 episodes per suite and seed 42. Episodes share the environment seed across methods. Throughput is aggregate wall-clock throughput for each method's parallel batch. Timings vary by host and load.
 

@@ -64,7 +64,15 @@ flowchart LR
 - **审计日志** 展开重写前后的表达式、公共原语、验证过的边界与退役节点，支持导出 DOT、Markdown 和 JSON。
 - **回放与基准** 对比两个历史游标并查看发布版实测数据。检查历史游标后，图谱和审计日志也会切换到对应状态。
 
-## 发布版实测基准
+## 外部权威基准适配（`adapters/`）
+
+真正的科研评测应优先改造和接入业界成熟的第三方 Benchmark，而非仅依赖自造合成题。Eidos 通过版本化的 `JsonlSubprocessOracle` v1 协议在 [`adapters/`](adapters/README.md) 提供了三套外部权威基准适配器：
+
+- **BoxingGym**（[`kanishkg/boxing-gym`](https://github.com/kanishkg/boxing-gym)，ICLR 2025）— [`adapters/boxinggym_oracle.py`](adapters/boxinggym_oracle.py)，对接 10 个 PyMC 主动实验设计与理论修订环境。
+- **AI-Feynman / SRBench / LLM-SRBench**（[`SJ001/AI-Feynman`](https://github.com/SJ001/AI-Feynman)、[`deep-symbolic-mathematics/llm-srbench`](https://github.com/deep-symbolic-mathematics/llm-srbench)）— [`adapters/feynman_srbench_oracle.py`](adapters/feynman_srbench_oracle.py)，读取上游物理方程 CSV 并支持噪声/相变包装。
+- **DiscoveryBench**（[`allenai/discoverybench`](https://github.com/allenai/discoverybench)，AI2）— [`adapters/discoverybench_oracle.py`](adapters/discoverybench_oracle.py)，对接真实世界 CSV 数据驱动假说发现任务。
+
+## 内置纯 Rust 回归与消融测试集（`eidos bench`）
 
 环境为 macOS arm64。每个套件运行 80 轮，根种子为 42。不同方法在同一轮使用相同的环境种子。吞吐量来自各方法的并行批次总耗时，会随机器和负载变化。
 
