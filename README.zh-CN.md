@@ -18,10 +18,10 @@ cargo build --release
 ./target/release/eidos serve --seed-demo
 ```
 
-打开 `http://127.0.0.1:19520`。服务默认将账本保存在 `~/.eidos/eidos.db`。可用 `--db` 指定独立账本，用 `--host` 和 `--port` 更改监听地址。
+打开 `http://127.0.0.1:19520`。服务默认将账本保存在 `~/.eidos/eidos.redb`。可用 `--db` 指定独立账本，用 `--host` 和 `--port` 更改监听地址。
 
 ```sh
-EIDOS_DB="$(mktemp -d)/science.db"
+EIDOS_DB="$(mktemp -d)/science.redb"
 ./target/release/eidos run --db "$EIDOS_DB"
 ./target/release/eidos status --db "$EIDOS_DB"
 ./target/release/eidos replay --db "$EIDOS_DB" --at 1
@@ -39,11 +39,17 @@ EIDOS_DB="$(mktemp -d)/science.db"
 | `export --db PATH [--format markdown\|json\|dot] [--output PATH]` | 导出最新状态的报告、快照或依赖图。 |
 | `status --db PATH` | 查看最新游标、图谱规模、观测数和停止原因。 |
 
+## v0.2 MCP 实验室
+
+`eidos mcp --db episode.redb --budget 32` 通过标准输入输出提供五个原子工具，默认运行可重放的有状态测试环境。工具参数、WASM ABI 和 BoxingGym 接入步骤见 [MCP 实验室](README.md#v02-mcp-laboratory)。
+
+`eidos bench-concurrency` 同时运行 64 个快照读线程和 16 个写线程，测量吞吐与延迟，并重新打开账本核对预算、提交结果和 BLAKE3 哈希链。
+
 ## 架构
 
 ```mermaid
 flowchart LR
-    A["eidos · 命令行与 Axum 控制台"] --> B["eidos-runtime · Tokio 醒循环、Rayon 眠循环、SQLite WAL"]
+    A["eidos · 命令行与 Axum 控制台"] --> B["eidos-runtime · Tokio 醒循环、Rayon 眠循环、redb"]
     B --> C["eidos-core · 作用域 DAG 与局部贝叶斯框架"]
     B --> D["Oracle · 命令运行器或版本化 JSONL"]
     B --> E["BLAKE3 产物和可回放账本"]
@@ -53,7 +59,7 @@ flowchart LR
 - **内核。** 用语法加权最小描述长度构造局部竞争框架先验，每个框架带有显式未解释概率质量。含噪观测在对数空间更新似然。作用域内的确定性反例证伪对应假设。执行错误作为运行事件写入账本。
 - **醒循环。** 并行嵌套蒙特卡洛按期望信息增益与成本之比排序。确定性消歧枚举能区分领先假设的干预。声明完整离散域后可判定域内等价。到达信息增益阈值、用尽预算或缺少有辨识力的干预时停止。
 - **眠循环。** 记录异常、停滞和 MDL 膨胀的诊断信息。用 `egg` 进行等价饱和，用反合一提取有压缩收益的公共模式，以留出样本验证新的作用域分支。剪枝保留完整账本谱系。
-- **运行时。** 有界命令队列串行提交 WAL 写入，ArcSwap 发布不可变快照。在启动实验前记录尝试。恢复时先将中断尝试记录为执行错误，再发出新问题。
+- **运行时。** 有界命令队列将验证通过的操作批量写入 redb，ArcSwap 发布不可变快照。在启动实验前记录尝试。恢复时先将中断尝试记录为执行错误，再发出新问题。
 
 内置求值器执行符号表达式，图谱可保存其他表示以供外部适配器使用。JSONL 适配器每个进程发送一条 `{"version":1,"id":"<问题哈希>","action":{"x":2}}`，并接收同版本同 ID 的 `"measurement":{"outcome":4,"noise_model":"Exact"}` 或 `"error"` 字符串。命令运行器直接发送干预对象并从 stdout 读取测量对象，请求、stdout 和 stderr 均以内容哈希保存。
 

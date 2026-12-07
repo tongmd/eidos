@@ -194,6 +194,73 @@ impl Oracle for JsonlSubprocessOracle {
     }
 }
 
+pub async fn read_line_bounded(
+    reader: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    limit: usize,
+) -> Result<Option<Vec<u8>>> {
+    use tokio::io::AsyncBufReadExt;
+    let mut bytes = Vec::new();
+    loop {
+        let pending = reader.fill_buf().await?;
+        if pending.is_empty() {
+            return Ok((!bytes.is_empty()).then_some(bytes));
+        }
+        let newline = pending.iter().position(|&b| b == b'\n');
+        let consume = newline.map_or(pending.len(), |i| i + 1);
+        ensure!(
+            bytes.len() + consume <= limit,
+            "JSONL message exceeds limit"
+        );
+        bytes.extend_from_slice(&pending[..consume]);
+        reader.consume(consume);
+        if newline.is_some() {
+            return Ok(Some(bytes));
+        }
+    }
+}
+
+pub struct EpisodeWorker {
+    _child: tokio::process::Child,
+    stdin: tokio::process::ChildStdin,
+    stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
+    timeout: Duration,
+}
+impl EpisodeWorker {
+    pub fn spawn(program: &std::path::Path, args: &[String], timeout: Duration) -> Result<Self> {
+        let mut child = Command::new(program)
+            .args(args)
+            .kill_on_drop(true)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .with_context(|| format!("start episode worker {}", program.display()))?;
+        Ok(Self {
+            stdin: child.stdin.take().context("worker stdin unavailable")?,
+            stdout: tokio::io::BufReader::new(
+                child.stdout.take().context("worker stdout unavailable")?,
+            ),
+            _child: child,
+            timeout,
+        })
+    }
+
+    pub async fn step(&mut self, id: ContentHash, action: &Inputs) -> Result<Measurement> {
+        let mut bytes =
+            serde_json::to_vec(&serde_json::json!({"version": 1, "id": id, "action": action}))?;
+        bytes.push(b'\n');
+        tokio::time::timeout(self.timeout, async {
+            self.stdin.write_all(&bytes).await?;
+            let line = read_line_bounded(&mut self.stdout, 65536)
+                .await?
+                .context("worker closed stdout")?;
+            parse_envelope(&line, id)
+        })
+        .await
+        .context("oracle worker timed out")?
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,3 +1,6 @@
+use crate::kernel::{
+    self, ActiveTheory, LabSnapshot, Observation as LabObservation, Regression, Theory, Trial,
+};
 use crate::{
     core::{
         belief::{BeliefState, FrameBelief},
@@ -9,7 +12,8 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use arc_swap::ArcSwap;
-use rusqlite::{Connection, params};
+use eidos_sandbox::Sandbox;
+use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,9 +21,10 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
 };
-use tokio::sync::{mpsc, oneshot};
+mod store;
+pub(crate) use store::Mutation;
+pub use store::{Ledger, LedgerSnapshot, Overloaded, Stale};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Session {
@@ -270,138 +275,6 @@ impl StateDiff {
         }
     }
 }
-struct Append {
-    expected: u64,
-    event: Event,
-    reply: oneshot::Sender<Result<Arc<Snapshot>>>,
-}
-#[derive(Clone)]
-pub struct Ledger {
-    sender: mpsc::Sender<Append>,
-    snapshot: Arc<ArcSwap<Snapshot>>,
-    path: Arc<PathBuf>,
-    artifacts: ArtifactStore,
-}
-impl Ledger {
-    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let path = path.as_ref().to_owned();
-        if let Some(dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(dir)?;
-        }
-        let artifacts = ArtifactStore::new(path.with_extension("artifacts"))?;
-        let mut conn = Connection::open(&path)?;
-        conn.busy_timeout(Duration::from_secs(5))?;
-        conn.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
-            CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, json TEXT NOT NULL);",
-        )?;
-        let mut state = rebuild_at(&conn, None)?;
-        let snapshot = Arc::new(ArcSwap::from_pointee(state.clone()));
-        let publish = snapshot.clone();
-        let (sender, mut receiver) = mpsc::channel::<Append>(64);
-        std::thread::Builder::new()
-            .name("eidos-ledger".into())
-            .spawn(move || {
-                while let Some(Append {
-                    expected,
-                    event,
-                    reply,
-                }) = receiver.blocking_recv()
-                {
-                    let result = (|| {
-                        ensure!(
-                            expected == state.seq,
-                            "stale cursor: expected {}, got {expected}",
-                            state.seq
-                        );
-                        let record = Record {
-                            seq: state.seq + 1,
-                            event,
-                        };
-                        let mut next = state.clone();
-                        next.apply(&record)?;
-                        let tx = conn.transaction()?;
-                        tx.execute(
-                            "INSERT INTO events(seq,json) VALUES (?1,?2)",
-                            params![record.seq, serde_json::to_string(&record.event)?],
-                        )?;
-                        tx.commit()?;
-                        state = next;
-                        let next = Arc::new(state.clone());
-                        publish.store(next.clone());
-                        Ok(next)
-                    })();
-                    let _ = reply.send(result);
-                }
-            })?;
-        Ok(Self {
-            sender,
-            snapshot,
-            path: Arc::new(path),
-            artifacts,
-        })
-    }
-    pub fn snapshot(&self) -> Arc<Snapshot> {
-        self.snapshot.load_full()
-    }
-    pub fn artifacts(&self) -> &ArtifactStore {
-        &self.artifacts
-    }
-    pub async fn append(&self, expected: u64, event: Event) -> Result<Arc<Snapshot>> {
-        let (reply, receive) = oneshot::channel();
-        self.sender
-            .send(Append {
-                expected,
-                event,
-                reply,
-            })
-            .await
-            .context("ledger writer closed")?;
-        receive.await.context("ledger writer dropped response")?
-    }
-    pub fn replay_at(&self, seq: u64) -> Result<Snapshot> {
-        let conn = Connection::open_with_flags(
-            self.path.as_ref(),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )?;
-        rebuild_at(&conn, Some(seq))
-    }
-    pub fn records(&self) -> Result<Vec<Record>> {
-        let conn = Connection::open_with_flags(
-            self.path.as_ref(),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )?;
-        read_records(&conn, self.snapshot().seq)
-    }
-    pub fn diff(&self, a: u64, b: u64) -> Result<StateDiff> {
-        Ok(StateDiff::between(&self.replay_at(a)?, &self.replay_at(b)?))
-    }
-}
-fn read_records(conn: &Connection, seq: u64) -> Result<Vec<Record>> {
-    let mut stmt = conn.prepare("SELECT seq,json FROM events WHERE seq <= ?1 ORDER BY seq")?;
-    let mut rows = stmt.query([seq])?;
-    let mut records = Vec::new();
-    while let Some(row) = rows.next()? {
-        records.push(Record {
-            seq: row.get(0)?,
-            event: serde_json::from_str(&row.get::<_, String>(1)?)?,
-        });
-    }
-    Ok(records)
-}
-fn rebuild_at(conn: &Connection, seq: Option<u64>) -> Result<Snapshot> {
-    let head: u64 = conn.query_row("SELECT coalesce(max(seq),0) FROM events", [], |row| {
-        row.get(0)
-    })?;
-    let seq = seq.unwrap_or(head);
-    ensure!(seq <= head, "cursor {seq} beyond ledger head {head}");
-    let mut state = Snapshot::default();
-    for record in read_records(conn, seq)? {
-        state.apply(&record)?;
-    }
-    Ok(state)
-}
-
 #[derive(Clone)]
 pub struct ArtifactStore {
     directory: Arc<PathBuf>,
@@ -522,10 +395,8 @@ mod tests {
         }
         assert_eq!(staged, *live);
         assert_eq!(ledger.diff(1, 3).unwrap().observation_change, 1);
-        let mode: String = Connection::open(path)
-            .unwrap()
-            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(mode, "wal");
+        let head = ledger.view().chain_head;
+        drop(ledger);
+        assert_eq!(Ledger::open(path).unwrap().view().chain_head, head);
     }
 }

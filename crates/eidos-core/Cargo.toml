@@ -16,3 +16,4 @@ rand_distr.workspace = true
 egg = "0.9"
 ordered-float = "4"
 libm = "0.2"
+flate2 = "1"

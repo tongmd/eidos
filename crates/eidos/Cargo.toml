@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 eidos-runtime = { path = "../eidos-runtime" }
+eidos-sandbox = { path = "../eidos-sandbox" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

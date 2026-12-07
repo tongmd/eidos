@@ -1,6 +1,10 @@
 mod bench;
+mod concurrency;
+mod episode;
 mod export;
+mod instrument;
 mod lab;
+mod mcp;
 mod real_oracle;
 mod server;
 
@@ -17,6 +21,23 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Commands {
+    BenchConcurrency,
+    Mcp {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = 32.0)]
+        budget: f64,
+        #[arg(long)]
+        oracle_program: Option<PathBuf>,
+        #[arg(
+            long = "oracle-arg",
+            allow_hyphen_values = true,
+            requires = "oracle_program"
+        )]
+        oracle_args: Vec<String>,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=600))]
+        oracle_timeout_secs: u64,
+    },
     Serve {
         #[arg(long, default_value = "127.0.0.1")]
         host: String,
@@ -67,7 +88,7 @@ enum Commands {
 fn default_db() -> Result<PathBuf> {
     Ok(
         PathBuf::from(std::env::var_os("HOME").context("HOME is unavailable; pass --db")?)
-            .join(".eidos/eidos.db"),
+            .join(".eidos/eidos.redb"),
     )
 }
 fn open(path: Option<PathBuf>) -> Result<Ledger> {
@@ -84,6 +105,31 @@ fn emit(output: Option<PathBuf>, text: &str) -> Result<()> {
 #[tokio::main]
 async fn main() -> Result<()> {
     match Args::parse().command {
+        Commands::BenchConcurrency => println!(
+            "{}",
+            serde_json::to_string_pretty(&concurrency::run().await?)?
+        ),
+        Commands::Mcp {
+            db,
+            budget,
+            oracle_program,
+            oracle_args,
+            oracle_timeout_secs,
+        } => {
+            let ledger = Ledger::open_with_budget(
+                db.map_or_else(default_db, Ok)?,
+                eidos_runtime::kernel::units(budget)?,
+            )?;
+            mcp::serve(
+                eidos_runtime::kernel::Kernel::new(ledger),
+                episode::Episode::new(
+                    oracle_program,
+                    oracle_args,
+                    std::time::Duration::from_secs(oracle_timeout_secs),
+                ),
+            )
+            .await?;
+        }
         Commands::Serve {
             host,
             port,

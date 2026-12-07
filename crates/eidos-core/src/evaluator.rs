@@ -3,7 +3,7 @@ use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeMap;
 
 pub fn agrees(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+    a == b
 }
 
 pub fn log_likelihood(model: &NoiseModel, mean: f64, outcome: f64) -> Result<f64> {

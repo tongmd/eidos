@@ -10,7 +10,7 @@
 
 ## Quickstart
 
-Install stable Rust and Python 3. Python is used by the external simulator in `eidos run`.
+Install stable Rust and Python 3. Python runs the external simulator in `eidos run` and the default MCP episode fixture.
 
 ```sh
 unset CC CXX CPPFLAGS LDFLAGS
@@ -18,10 +18,10 @@ cargo build --release
 ./target/release/eidos serve --seed-demo
 ```
 
-Open `http://127.0.0.1:19520`. The server uses `~/.eidos/eidos.db` by default. Supply `--db` to keep runs separate and `--host` or `--port` to change the listen address.
+Open `http://127.0.0.1:19520`. The server uses `~/.eidos/eidos.redb` by default. Supply `--db` to keep runs separate and `--host` or `--port` to change the listen address.
 
 ```sh
-EIDOS_DB="$(mktemp -d)/science.db"
+EIDOS_DB="$(mktemp -d)/science.redb"
 ./target/release/eidos run --db "$EIDOS_DB"
 ./target/release/eidos status --db "$EIDOS_DB"
 ./target/release/eidos replay --db "$EIDOS_DB" --at 1
@@ -33,6 +33,8 @@ EIDOS_DB="$(mktemp -d)/science.db"
 | Command | Purpose |
 | --- | --- |
 | `serve [--host HOST] [--port PORT] [--db PATH] [--seed-demo]` | Serve the bilingual console, REST API, and SSE cursor updates. |
+| `mcp [--db PATH] [--budget N]` | Serve the five laboratory primitives over JSON-RPC stdio. |
+| `bench-concurrency` | Stress the redb writer and ArcSwap readers, then verify the reopened ledger. |
 | `bench [--episodes N] [--seed N] [--json] [--output PATH]` | Run the four paired native suites. `--output` writes JSON to a file. |
 | `run [--db PATH] [--workdir PATH]` | Execute the Python 3 phase-transition simulator, verify artifact hashes, commit the validated structural changes, and verify replay. |
 | `replay --db PATH --at SEQ [--diff-from SEQ]` | Reconstruct a past state or compare two ledger cursors. Cursor 0 is the empty ledger. |
@@ -43,7 +45,7 @@ EIDOS_DB="$(mktemp -d)/science.db"
 
 ```mermaid
 flowchart LR
-    A["eidos · CLI and Axum console"] --> B["eidos-runtime · Tokio Wake, Rayon Sleep, SQLite WAL"]
+    A["eidos · CLI and Axum console"] --> B["eidos-runtime · Tokio Wake, Rayon Sleep, redb"]
     B --> C["eidos-core · Scoped symbolic DAG and local Bayesian frames"]
     B --> D["Oracle · command runner or versioned JSONL"]
     B --> E["BLAKE3 artifacts and replayable ledger"]
@@ -53,9 +55,56 @@ flowchart LR
 - **Core.** Grammar-weighted MDL supplies priors in local competing frames. Each frame carries explicit unexplained mass. Noisy measurements update likelihoods in log space. Exact in-scope contradictions falsify the affected claim. Execution errors are ledger evidence about execution only.
 - **Wake.** Parallel nested Monte Carlo ranks interventions by expected information gain per cost. Deterministic domains enumerate interventions where the leading hypotheses disagree. Declaring a complete finite domain enables equivalence detection. Wake stops at its information threshold, a budget limit, or the absence of an informative candidate.
 - **Sleep.** Trigger diagnostics record anomalies, stagnation, and MDL bloat. Equality saturation uses `egg`. Factorization searches anti-unified subtree patterns and charges the extracted library definition against call-site savings. Scope splitting separates supporting from contradicting inputs and validates the new branch with held-out measurements. Pruning retains the full ledger history.
-- **Runtime.** A bounded command channel serializes WAL writes. Committed snapshots are published through ArcSwap. Attempts are recorded before execution. Recovery closes interrupted attempts as execution errors before issuing a new query.
+- **Runtime.** A bounded single writer batches validated commands into durable redb transactions. Committed snapshots are published through ArcSwap. Attempts are recorded before execution. Recovery closes interrupted attempts as execution errors before issuing a new query.
 
 The built-in evaluator executes the symbolic representation. Other IR variants can be stored in the graph for adapter implementations. The version 1 JSONL adapter sends one request per process as `{"version":1,"id":"<question hash>","action":{"x":2}}` and expects the same version and ID with either `"measurement":{"outcome":4,"noise_model":"Exact"}` or an `"error"` string. The command runner sends only the intervention object, and expects the measurement object on stdout. It captures stdout, stderr, and the request as content-addressed artifacts.
+
+## v0.2 MCP laboratory
+
+```sh
+./target/release/eidos mcp --db "$EIDOS_DB" --budget 32
+```
+
+Configure that command as an MCP stdio server. The budget is set on initial database creation. The console history and MCP episode share the storage implementation and use separate histories. Give separately running processes distinct ledger paths. A legacy `.db` file can still be opened with Eidos v0.1. v0.2 creates a new `.redb` ledger.
+
+| Tool | Example arguments |
+| --- | --- |
+| `submit_theory` | `{"lang":"expr","source_code":"(if (< x 0) (abs x) (* x 2))"}` |
+| `rank_experiments` | `{"candidates":[{"x":2.0},{"action":{"x":3.0},"estimated_cost":2,"noise_model":{"Gaussian":{"sigma":0.5}}}]}` |
+| `run_experiment` | `{"action":{"x":2.0},"idempotency_key":"experiment-1"}` |
+| `inspect_ledger` | `{"query":"raw_observations","limit":5}` |
+| `call_instrument` | `{"instrument":"egg_simplify","payload":{"expression":"(+ x 0)"}}` |
+
+The default oracle is a deterministic subprocess fixture with a turn counter. Each run reserves one unit before execution. Reuse an idempotency key to retrieve a prior trial without advancing the episode. On restart the gateway replays committed actions, checks each observation, then resumes pending work. A custom worker must reproduce its episode from the same seed and actions. Use a new database for a new episode or oracle configuration. The [adapter guide](adapters/README.md) shows the BoxingGym configuration.
+
+The writer publishes one immutable ArcSwap snapshot per commit. The snapshot includes cached regression reports, family weights, trials, and the journal head. On open, redb replay verifies the versioned BLAKE3 links and their referenced records. Exact observations compare typed values. Gaussian measurements use densities, Bernoulli uses Boolean outcomes, and Poisson uses integer counts. Ranking uses finite-support EIG or seeded Monte Carlo and reports gain per estimated cost. Duplicate families share a prior through the lowest-code-length representative. If all predictors are falsified, the residual model takes the posterior mass.
+
+### Predictor ABI v1
+
+`expr` compiles the arithmetic, comparison, Boolean-condition, and piecewise S-expression subset to standalone WASM. Expressions return a floating-point point prediction. Before the first observation, use inputs represented in the shared probe set, including `x`, `y`, `z`, `t`, `n`, `a`, `b`, `u`, and `v`. WAT modules can accept arbitrary intervention maps. The Rust authoring hook reports the target requirement and directs authors to WAT.
+
+A WAT module exports `memory`, `alloc(i32) -> i32`, and `predict(i32, i32) -> i64`. The input is a typed MessagePack map from field name to value. The result packs the unsigned output pointer into the high 32 bits and the byte length into the low 32 bits. Encode one MessagePack prediction:
+
+- `{"point": value}`
+- `{"gaussian": {"mean": 0.0, "sigma": 1.0}}`
+- `{"categorical": {"probs": [[value, probability], ...]}}`
+
+The sandbox limits each input and output to 32 KiB. Every prediction gets a new store and instance, up to 16 MiB of linear memory, one million fuel, and an epoch deadline. Compiled modules are reused, imports are forbidden, and NaNs are canonicalized. `z3_divergence` accepts two expr theory IDs and numeric bounds on `x`. Eidos returns a witness only if their Wasmtime predictions differ at the proposed input.
+
+### Concurrency stress benchmark
+
+```sh
+./target/release/eidos bench-concurrency
+```
+
+The release build on an 8-core Apple M1 Pro ran 64 snapshot reader threads and 16 writer threads. The measured interval was 0.846 s and included 73,146,240 snapshot reads and 896 committed mutations.
+
+| Operation | Throughput | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Snapshot read | 86,488,747/s | 0.042 µs | 0.166 µs | 0.334 µs |
+| Write | 1,059/s | 16.971 ms | 21.171 ms | 21.997 ms |
+
+Write throughput counts committed mutations. Write latency measures successful theory submissions and reservations, including compilation, queueing, and commit as applicable. The ledger recorded 93 transactions, including setup. After reopening, the benchmark verified the complete hash chain, zero lost updates, zero budget overspend, and a single settlement for all retries of the shared trial.
 
 ## Console
 

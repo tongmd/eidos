@@ -13,5 +13,7 @@ rayon.workspace = true
 tokio.workspace = true
 tempfile.workspace = true
 arc-swap = "1"
-rusqlite = { version = "0.32", features = ["bundled"] }
+redb = "3"
+eidos-sandbox = { path = "../eidos-sandbox" }
 async-trait = "0.1"
+blake3.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "eidos-sandbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+eidos-core = { path = "../eidos-core" }
+anyhow.workspace = true
+serde.workspace = true
+rmp-serde = "1"
+wat = "1"
+wasmparser = "0.264"
+wasm-encoder = "0.264"
+wasmtime = { version = "45", default-features = false, features = ["cranelift", "runtime", "std", "anyhow"] }

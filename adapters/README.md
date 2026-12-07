@@ -39,3 +39,18 @@ printf '{"version":1,"id":"00000000000000000000000000000000000000000000000000000
 printf '{"version":1,"id":"0000000000000000000000000000000000000000000000000000000000000000","action":{"x":2.0}}\n' \
   | python3 adapters/boxinggym_oracle.py --env dugongs --seed 42
 ```
+
+## Stateful BoxingGym episodes
+
+The BoxingGym adapter also supports `--worker`. It initializes the named environment once per process and accepts successive JSONL requests until EOF. Typed intervention fields can be named after the upstream step parameters. Send `{"query":"2.0"}` as the action to use the upstream text-query interface and its observation history. For deterministic restart, supply a fixed seed and use an environment whose reset and steps are replayable.
+
+```sh
+eidos mcp --db boxinggym.redb --budget 32 --oracle-timeout-secs 120 \
+  --oracle-program python3 \
+  --oracle-arg adapters/boxinggym_oracle.py --oracle-arg=--worker \
+  --oracle-arg=--env --oracle-arg=dugongs --oracle-arg=--seed --oracle-arg=42
+```
+
+Use `--env mock --worker` with the same protocol to exercise episode persistence without BoxingGym or NumPy. The fixture returns `2*x + turn` with a zero-based turn counter. The MCP integration test checks successive turns, idempotent retries, and continuation after reopening the ledger.
+
+Release smoke verification used the upstream Dugongs environment with seed 42 and checked exact observation replay after restarting MCP. The isolated Python 3.11 test environment used PyMC 5.13.1 and NumPy 1.26.4.
