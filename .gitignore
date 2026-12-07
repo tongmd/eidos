@@ -7,3 +7,6 @@
 *.sqlite-shm
 *.sqlite-wal
 *.artifacts/
+
+__pycache__/
+*.pyc
