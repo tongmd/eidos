@@ -10,3 +10,9 @@
 
 __pycache__/
 *.pyc
+.venv/
+adapters/.venv/
+adapters/uv.lock
+site/.wrangler/
+*.redb
+

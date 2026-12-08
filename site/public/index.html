@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Eidos — Open-world scientific research</title>
+<meta name="description" content="Eidos gives research agents a living graph for literature, evidence, experiments, and concept discovery.">
+<link rel="canonical" href="https://eidos.stonezhang.com/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eidos">
+<meta property="og:title" content="Eidos — Ask better questions.">
+<meta property="og:description" content="An open-world scientific research harness built in Rust.">
+<meta property="og:url" content="https://eidos.stonezhang.com/">
+<meta property="og:image" content="https://eidos.stonezhang.com/eidos-banner.png">
+<meta property="og:image:alt" content="Eidos">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root {
+  --paper:#F7F6F2; --white:#FFF; --line:#E5E3DC; --ink:#141413; --secondary:#5A5852;
+  --muted:#8B887E; --accent:#E14B22; --forest:#1F6E52; --ochre:#B4690E; --cobalt:#245294;
+  --mono:ui-monospace, SFMono-Regular, Consolas, monospace;
+  font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--ink); background:var(--paper);
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0 }
+a { color:inherit; text-underline-offset:3px }
+a:hover { color:var(--cobalt) }
+button,input,select,textarea { font:inherit; color:inherit }
+button { cursor:pointer }
+button:disabled { cursor:wait; opacity:.6 }
+:focus-visible { outline:2px solid var(--cobalt); outline-offset:4px }
+h1,h2,h3,p { margin:0; overflow-wrap:anywhere }
+h1,h2,h3 { line-height:1.08; letter-spacing:-.025em }
+h1 { font-size:clamp(44px,5.45vw,83px); font-weight:650; letter-spacing:-.063em }
+h2 { font-size:clamp(29px,3.8vw,50px); font-weight:650; letter-spacing:-.045em }
+h3 { font-size:19px; font-weight:650 }
+.muted,small { color:var(--secondary) }
+.label { font:650 11px/1.45 var(--mono); letter-spacing:.09em; text-transform:uppercase; color:var(--secondary) }
+.shell { width:min(1280px,calc(100% - 96px)); margin-inline:auto }
+.site-top { border-bottom:1px solid var(--line); background:var(--white) }
+.site-top .shell { min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:15px }
+.brand { display:inline-flex; align-items:center; gap:9px; font-size:23px; font-weight:700; letter-spacing:-.05em; text-decoration:none; flex:none }
+.brand img { width:29px; height:29px }
+nav,.actions { display:flex; align-items:center; gap:23px }
+nav a { text-decoration:none; font-size:13px; white-space:nowrap }
+.button {
+  display:inline-block; color:var(--ink); background:var(--white); border:1px solid var(--line); border-radius:5px;
+  padding:9px 14px; font-weight:650; text-decoration:none; white-space:nowrap;
+}
+.button:hover { border-color:var(--muted); color:var(--ink) }
+.primary { background:var(--accent); border-color:var(--accent) }
+.primary:hover { background:#f26945; border-color:var(--accent) }
+.hero {
+  min-height:625px; display:grid; grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);
+  align-items:center; gap:clamp(24px,4vw,58px); padding-block:46px;
+}
+.hero h1 { margin:12px 0 18px }
+.hero h1 span { color:#5A5852 }
+.hero-copy > p:not(.label) { max-width:50ch; line-height:1.58; color:var(--secondary); font-size:16px }
+.actions { gap:9px; margin-top:22px; flex-wrap:wrap }
+.card { background:var(--white); border:1px solid var(--line); border-radius:7px; min-width:0 }
+.diagram { margin:0; overflow:hidden }
+.diagram-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:14px 14px 11px }
+.diagram-head h2 { font-size:17px; letter-spacing:-.02em }
+.diagram-head .label { font-size:9px }
+.diagram-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0 6px; border-bottom:1px solid var(--line) }
+.diagram-tabs button {
+  text-align:left; display:flex; gap:6px; align-items:baseline; border:0; border-bottom:2px solid transparent;
+  background:transparent; padding:7px 8px 9px; color:var(--secondary); font-size:12px; line-height:1.3;
+}
+.diagram-tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); font-weight:700 }
+.diagram-tabs button span { font-family:var(--mono); color:var(--accent) }
+.diagram-panel {
+  background-color:#fbfaf7; background-image:radial-gradient(var(--line) .8px,transparent .8px);
+  background-size:15px 15px; padding:5px 9px;
+}
+.diagram-visual { display:grid; grid-template-columns:312fr 250fr }
+.diagram-visual svg { display:block; width:100%; height:auto }
+figcaption { padding:10px 14px; border-top:1px solid var(--line); min-height:62px; color:var(--secondary); font-size:13px }
+.band { border-top:1px solid var(--line); padding-block:55px }
+#method { border-top:1px solid var(--line); padding:25px 0 35px }
+.method-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px }
+.method-grid article { border-top:2px solid var(--line); padding-top:12px }
+.method-grid article:first-child { border-color:var(--accent) }
+.method-grid p { margin-top:7px; color:var(--secondary); max-width:46ch }
+.section-head { margin-bottom:20px }
+.section-head .label { margin-bottom:6px }
+.section-head p:last-child:not(.label) { margin-top:8px; color:var(--secondary) }
+#benchmark-results { display:grid; gap:12px }
+.comparison { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.inset { padding:14px 15px }
+.inset p + p { margin-top:5px }
+.metric { border-top:1px solid var(--line); margin-top:9px; padding-top:8px }
+.metric h3 { font-size:14px }
+.metric svg { width:100%; height:auto; display:block; margin-top:5px }
+.table-wrap { overflow:auto; max-width:100% }
+table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums }
+th,td { padding:7px 9px; border-bottom:1px solid var(--line) }
+#architecture { background:#efece4 }
+.architecture-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px }
+.architecture-grid article { padding-top:12px; border-top:1px solid #cbc7bb }
+.architecture-grid p { margin-top:6px; color:var(--secondary) }
+.architecture-grid .measurement { font-family:var(--mono); color:var(--forest); font-size:15px; font-weight:650 }
+.access { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); gap:26px; padding:clamp(18px,3.3vw,48px) }
+.access-copy p { color:var(--secondary); max-width:44ch; margin-top:10px }
+.access-copy .label { margin:0 0 4px }
+.access-copy ul { margin:13px 0 0; padding-left:20px }
+form { display:grid; grid-template-columns:1fr 1fr; gap:12px; min-width:0 }
+form label { display:grid; gap:3px; font-weight:600; font-size:13px; min-width:0 }
+input,select,textarea { min-width:0; width:100%; border:1px solid var(--line); border-radius:5px; background:var(--paper); padding:7px 9px; font-size:15px }
+textarea { min-height:94px; resize:vertical }
+.field-wide,.form-actions { grid-column:1/-1 }
+.form-actions { display:flex; flex-wrap:wrap; gap:8px }
+.form-actions output { flex-basis:100%; color:#933719 }
+.honeypot { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+#confirmation { padding:12px 14px; border:1px solid #bdd2c6; border-radius:5px; background:#edf5ef; align-self:start }
+#confirmation p { margin-top:6px }
+#reference { font-family:var(--mono); color:var(--forest) }
+footer { border-top:1px solid var(--line); color:var(--secondary) }
+footer .shell { min-height:63px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+footer a + a { margin-left:12px }
+@media(max-width:940px) {
+  .shell { width:calc(100% - 38px) }
+  .hero { min-height:0; padding-block:35px; gap:24px }
+}
+@media(max-width:720px) {
+  .site-top .shell { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:29px 19px; gap:4px; padding-block:5px }
+  .site-top .brand { grid-column:1/3 }
+  nav { display:contents }
+  nav a { font-size:11px }
+  nav a:not(.button) { grid-row:2; justify-self:center }
+  nav .button { grid-column:3/5; grid-row:1; justify-self:end; padding:5px 7px }
+  .hero,.access,.comparison { grid-template-columns:1fr }
+  .hero { padding-block:26px }
+  .hero h1 { margin:8px 0 11px }
+  .hero-copy > p:not(.label) { font-size:14px }
+  .actions { margin-top:13px }
+  .architecture-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .method-grid { grid-template-columns:1fr; gap:13px }
+  .band { padding-block:34px }
+}
+@media(max-width:450px) {
+  .shell { width:calc(100% - 28px) }
+  .site-top nav .button { padding-inline:5px }
+  .diagram-visual { grid-template-columns:1fr }
+  .diagram-visual svg + svg { border-top:1px solid var(--line); max-width:330px; margin-inline:auto }
+  .brand { gap:4px; font-size:18px }
+  .brand img { width:22px; height:22px }
+  .site-top .button { font-size:10px }
+  .diagram-tabs button { font-size:11px; padding-inline:5px }
+  .architecture-grid { gap:10px }
+  form { grid-template-columns:1fr }
+}
+</style>
+</head>
+<body>
+<header class="site-top" id="top">
+  <div class="shell">
+    <a class="brand" href="#top"><img src="/eidos-logo.svg" alt="" width="29" height="29">Eidos</a>
+    <nav aria-label="Site navigation">
+      <a href="#method">Method</a><a href="#benchmarks">Benchmarks</a><a href="#architecture">Architecture</a>
+      <a href="https://github.com/tongmd/eidos">GitHub</a><a href="#apply" class="button primary">Request Access</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="shell hero">
+    <div class="hero-copy">
+      <p class="label">Open-world scientific research harness · Pure Rust</p>
+      <h1>Ask better questions. <span>Abstract only when the data demands it.</span></h1>
+      <p>Eidos gives research agents a living epistemic graph that connects published evidence, statistical grounding, and the next experiment. When observations expose a gap, agents can test where an explanation breaks and introduce a concept that fits the evidence.</p>
+      <div class="actions">
+        <a class="button primary" href="#apply">Request Access</a>
+        <a class="button" href="https://github.com/tongmd/eidos">Read on GitHub ↗</a>
+      </div>
+    </div>
+    <figure class="card diagram">
+      <div class="diagram-head"><h2>Open-World Epistemic Graph</h2><span class="label">Phase-shift demo</span></div>
+      <div class="diagram-tabs" role="tablist" aria-label="Epistemic graph stages">
+        <button id="stage-1" aria-controls="diagram-panel" role="tab" aria-selected="true"><span>1.</span> Observe &amp; Literature</button>
+        <button id="stage-2" aria-controls="diagram-panel" role="tab" aria-selected="false" tabindex="-1"><span>2.</span> Anomaly &amp; Active Test</button>
+        <button id="stage-3" aria-controls="diagram-panel" role="tab" aria-selected="false" tabindex="-1"><span>3.</span> Emergent Concept &amp; Data Collapse</button>
+      </div>
+      <div class="diagram-panel" id="diagram-panel" role="tabpanel" aria-labelledby="stage-1"></div>
+      <figcaption id="diagram-caption" aria-live="polite"></figcaption>
+    </figure>
+  </section>
+  <section class="shell" id="method" aria-label="Method">
+    <div class="method-grid">
+      <article><h3>Beyond Fixed Probabilistic Graphs</h3><p>Split regimes, attach published evidence, and add a concept when observations break the current explanations.</p></article>
+      <article><h3>Demand-Driven Abstraction</h3><p>Introduce a higher-level concept when explanations fail or the graph becomes unwieldy. Fidelity checks test what the abstraction preserves.</p></article>
+      <article><h3>Honest Failure Isolation</h3><p>Record crashes, timeouts, and estimator failures separately from observations that count for or against a hypothesis.</p></article>
+    </div>
+  </section>
+  <section class="band" id="benchmarks">
+    <div class="shell">
+      <div class="section-head">
+        <p class="label">Eidos vs. Bare</p><h2>Real Head-to-Head Benchmarks</h2>
+        <p>One harness per comparison, with direct prompting, graph context, and the full Eidos research loop.</p>
+      </div>
+      <div id="benchmark-results" aria-live="polite"><p>Loading benchmark results…</p></div>
+    </div>
+  </section>
+  <section class="band" id="architecture">
+    <div class="shell">
+      <div class="section-head"><h2>Architecture &amp; High Concurrency</h2></div>
+      <div class="architecture-grid">
+        <article><h3>Rust storage</h3><p>Pure Rust with redb transactions and ArcSwap snapshots. Zero SQLite. A bounded writer batches commits.</p></article>
+        <article><h3>Lock-free readers</h3><p class="measurement">0.042 µs p50 · 0.167 µs p99</p><p>14.1M workspace reads/s (86.1M ledger reads/s) in a release <code>bench-concurrency</code> run across 64 readers and 16 writers with zero lost updates.</p></article>
+        <article><h3>Optional Pyro SVI</h3><p>Ground quantitative hypotheses with a separate stochastic variational inference worker.</p></article>
+        <article><h3>MCP server</h3><p>Give compatible research agents access to workspace evidence, question ranking, and experiments.</p></article>
+      </div>
+    </div>
+  </section>
+  <section class="band" id="apply">
+    <div class="shell card access">
+      <div class="access-copy">
+        <p class="label">Early research access</p>
+        <h2>Request Access</h2>
+        <p>For research labs and scientists in computational biology, physics, quantitative social science, ML, and adjacent fields. Tell us which problem or dataset you want to investigate.</p>
+        <ul><li>Local Research Studio build</li><li>MCP and optional Pyro adapters</li><li>Head-to-head benchmark harness</li></ul>
+      </div>
+      <form id="application">
+        <label>Full Name <input name="name" autocomplete="name" required minlength="2" maxlength="120"></label>
+        <label>Work / Academic Email <input name="email" type="email" autocomplete="email" required maxlength="160"></label>
+        <label>Affiliation / Lab <input name="affiliation" autocomplete="organization" required minlength="2" maxlength="160"></label>
+        <label>Role <input name="role" autocomplete="organization-title" maxlength="100"></label>
+        <label class="field-wide">Primary Research Domain
+          <select name="domain" required>
+            <option value="">Select a research domain</option>
+            <option value="genomics">Genomics &amp; Bioinformatics</option>
+            <option value="physics">Physics</option>
+            <option value="social-science">Quantitative Social Science</option>
+            <option value="ml-systems">ML Systems &amp; Evaluation</option>
+            <option value="chemistry-materials">Chemistry &amp; Materials</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label class="field-wide">What problem or dataset do you want to explore with Eidos?
+          <textarea name="use_case" required minlength="15" maxlength="2000"></textarea></label>
+        <div class="honeypot" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <div class="form-actions"><button class="button primary" type="submit">Submit Access Request</button><output id="application-error" role="alert"></output></div>
+      </form>
+      <div id="confirmation" tabindex="-1" hidden>
+        <h3>Access request received</h3>
+        <p id="confirmation-message"></p>
+        <p>Reference ID <strong id="reference"></strong></p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><div class="shell"><strong>Eidos · Built in Rust</strong><div><a href="https://github.com/tongmd/eidos">GitHub</a><a href="https://stonezhang.com/">stonezhang.com</a></div></div></footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+})[char]);
+const number = value => Number.isFinite(value) ? Number(value.toPrecision(4)).toString() : '—';
+const arms = [['bare','Bare','#8B887E'],['graph-only','Graph-only','#245294'],['eidos-full','Eidos-full','#E14B22']];
+const suites = [['boxinggym','BoxingGym'],['discoverybench','DiscoveryBench'],['feynman-srbench','AI-Feynman / SRBench']];
+const metrics = {
+  held_out_nll:'Held-out negative log likelihood', held_out_rmse:'Held-out RMSE',
+  oracle_failure_rate:'Experiment failure rate', sample_efficiency_auc_rmse:'Learning curve RMSE area',
+  claim_accuracy:'Claim accuracy', failure_isolation:'Failure isolation',
+  grounded_evidence_ratio:'Evidence grounding rate', normalized_claim_error:'Normalized claim error',
+  law_ood_rmse:'Law RMSE outside training conditions', ood_r2:'R² outside training conditions',
+  ood_rmse:'RMSE outside training conditions', regime_split_detection:'Regime split detection',
+  symbolic_law_recovery:'Symbolic law recovery'
+};
+const metricName = key => metrics[key] ?? key.replaceAll('_',' ');
+function metricBars(values, label) {
+  const means = arms.map(([key]) => values[key]).filter(Number.isFinite);
+  const low = Math.min(0,...means), high = Math.max(0,...means);
+  const scale = value => 94 + (value-low) / (high-low || 1) * 176;
+  const zero = scale(0);
+  return `<svg viewBox="0 0 345 72" role="img" aria-label="${escapeHtml(label + ' by comparison arm')}" font-family="monospace" font-size="11">
+    <line x1="${zero}" x2="${zero}" y1="2" y2="69" stroke="#E5E3DC"/>
+    ${arms.map(([key,name,color], i) => {
+      const y = 15+i*23;
+      const value = values[key];
+      const bar = Number.isFinite(value) ? `<rect x="${Math.min(zero,scale(value))}" y="${y-9}" height="10" width="${Math.abs(scale(value)-zero)}" fill="${color}"/>` : '';
+      return `<text x="0" y="${y}" fill="#5A5852">${name}</text>${bar}<text x="283" y="${y}" fill="#141413">${number(value)}</text>`;
+    }).join('')}</svg>`;
+}
+function comparisonMarkup(report) {
+  const valid = report?.schema_version === 1 && Array.isArray(report.suites);
+  const publishable = valid && report.mock === false;
+  const results = publishable ? report.suites : [];
+  const meta = !publishable ? '<p>Head-to-head results are awaiting publication.</p>' :
+    `<p><strong>${escapeHtml(report.harness)} harness</strong> ·
+    ${number(report.tasks_per_suite)} planned tasks per suite · ${number(report.budget)} steps per run ·
+    ${number(report.successful_runs)} successful arm runs · seed ${escapeHtml(report.seed)} · Pyro ${report.pyro ? 'enabled' : 'disabled'}.</p>
+    <p class="muted">Arms share task seeds and step budgets. Counts reflect available scores. Paired differences compare Eidos-full with Bare on tasks scored by both arms.</p>`;
+  const cards = suites.map(([key,name]) => {
+    const suite = results.find(result => result.suite === key);
+    const entries = Object.entries(suite?.summary ?? {});
+    const message = suite?.error ? 'This suite could not complete.' :
+      suite ? 'No metric scores available for this suite.' : 'Results pending.';
+    const body = entries.length ? entries.map(([metric,summary]) =>
+      `<div class="metric"><h3>${escapeHtml(metricName(metric))}</h3>${metricBars(summary.means,metricName(metric))}</div>`).join('') :
+      `<p class="muted">${escapeHtml(message)}</p>`;
+    return `<article class="card inset"><h3>${name}</h3>
+      ${suite ? '<p class="muted">' + suite.tasks.length + ' task records</p>' : ''}
+      ${body}</article>`;
+  }).join('');
+  const rows = results.flatMap(suite => Object.entries(suite.summary ?? {}).map(([metric,summary]) => {
+    const paired = summary.paired;
+    const ci = Number.isFinite(paired?.low) && Number.isFinite(paired?.high) ? ` [${number(paired.low)}, ${number(paired.high)}]` : '';
+    return `<tr><th scope="row">${escapeHtml(suites.find(([key]) => key === suite.suite)?.[1] ?? suite.suite)}<br>
+      <small>${escapeHtml(metricName(metric))}</small></th>
+      ${arms.map(([arm]) => `<td><strong>${number(summary.means[arm])}</strong><small>n=${summary.counts[arm] ?? 0}</small></td>`).join('')}
+      <td>${paired ? `${number(paired.mean)}${ci}<br><small>n=${paired.n}</small>` : '—'}</td></tr>`;
+  })).join('');
+  return `<div class="card inset benchmark-meta">${meta}</div><div class="comparison">${cards}</div>
+    ${rows ? `<div class="card table-wrap"><table><thead><tr><th>Suite / Metric</th>
+      ${arms.map(([,name]) => '<th>' + name + '</th>').join('')}<th>Paired Δ (95% CI)</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+}
+// Recorded observations from the Eidos PhaseShift-Physics demonstration, in acquisition order.
+const observations = [[0,0],[1,2],[2,4],[4,13],[5,16],[6,19],[2.75,5.5],[3.25,10.75],[7,22]];
+const stages = [
+  {
+    label:'Initial observations agree with a linear response',
+    caption:'The first three simulated observations lie on y = 2x. In a research workspace, published evidence can inform which explanations to test.',
+    nodes:[[13,56,'Observations','Three measurements','data'],[13,147,'Literature','Published evidence','literature'],
+      [171,103,'Hypothesis','Linear response','verified']],
+    edges:[[144,80,171,127],[144,171,171,127]], count:3
+  },
+  {
+    label:'The linear response fails and measurements bracket a regime boundary',
+    caption:'The measurements at x = 4, 5, and 6 depart from the initial line. Eidos then tests x = 2.75 and x = 3.25, on either side of the proposed boundary.',
+    nodes:[[13,56,'Anomaly','Response above fit','anomaly'],[13,147,'Active test','Probe both sides','test'],
+      [171,103,'Hypothesis','Linear response','test']],
+    edges:[[144,80,171,127],[144,171,171,127]], count:8
+  },
+  {
+    label:'A regime split aligns the observations after normalization',
+    caption:'The trace records a split at x = 3 with responses y = 2x and y = 3x + 1. Inverting each branch aligns both regimes on the same scale.',
+    nodes:[[13,56,'Regime A','y = 2x for x < 3','verified'],[13,147,'Regime B','y = 3x + 1, x ≥ 3','test'],
+      [171,103,'Concept','Piecewise response','concept']],
+    edges:[[144,80,171,127],[144,171,171,127]], count:9
+  }
+];
+const tones = {
+  data:['#393832','#fff'], literature:['#5A5852','#f1eee8'], verified:['#1F6E52','#eaf4eb'],
+  anomaly:['#E14B22','#fdf0e9'], test:['#B4690E','#fcf2df'], concept:['#245294','#edf2fa']
+};
+function diagramPlot(stage,index) {
+  const left = 338, right = 545, top = 46, bottom = 185;
+  const max = index === 2 ? 7 : 23;
+  const x = value => left + value / 7 * (right-left);
+  const y = value => bottom - value / max * (bottom-top);
+  const ticks = index === 2 ? [0,3,7] : [0,10,20];
+  const grid = ticks.map(value => `<path d="M${left} ${y(value)}H${right}" stroke="#E5E3DC"/>
+    <text x="${left-5}" y="${y(value)+4}" text-anchor="end">${value}</text>`).join('') +
+    [0,3,7].map(value => `<text x="${x(value)}" y="${bottom+15}" text-anchor="middle">${value}</text>`).join('');
+  const points = observations.slice(0,stage.count).map(([input,response],i) => {
+    const value = index === 2 ? (input < 3 ? response/2 : (response-1)/3) : response;
+    const color = index === 2 ? input < 3 ? '#1F6E52' : '#B4690E' : i < 3 ? '#245294' : i < 6 ? '#E14B22' : '#B4690E';
+    return `<circle cx="${x(input)}" cy="${y(value)}" r="4" fill="${color}"><title>x = ${input}, ${index === 2 ? 'normalized response' : 'response'} = ${value}</title></circle>`;
+  }).join('');
+  return `<g font-family="monospace" fill="#5A5852" font-size="10">
+    <text x="${left}" y="25" font-size="11" font-weight="650">${index === 2 ? 'AFTER NORMALIZATION' : 'MEASURED RESPONSE'}</text>
+    ${grid}<path d="M${left} ${top}V${bottom}H${right}" fill="none" stroke="#8B887E"/>
+    <line x1="${x(0)}" x2="${x(7)}" y1="${y(0)}" y2="${y(index === 2 ? 7 : 14)}" stroke="#245294" stroke-dasharray="4 3"/>
+    ${index === 1 ? `<line x1="${x(3)}" x2="${x(3)}" y1="${top}" y2="${bottom}" stroke="#B4690E" stroke-dasharray="3 3"/>` : ''}
+    ${points}<text x="${(left+right)/2}" y="218" text-anchor="middle">Input x</text></g>`;
+}
+function renderDiagram(index) {
+  const stage = stages[index];
+  const tabs = [...document.querySelectorAll('.diagram-tabs button')];
+  tabs.forEach((tab,i) => {
+    tab.setAttribute('aria-selected', i === index);
+    tab.tabIndex = i === index ? 0 : -1;
+  });
+  const panel = $('diagram-panel');
+  panel.setAttribute('aria-labelledby', tabs[index].id);
+  const edges = stage.edges.map(([a,b,c,d]) => `<path d="M${a} ${b}C${(a+c)/2} ${b} ${(a+c)/2} ${d} ${c} ${d}"
+    stroke="#8B887E" stroke-width="1" fill="none"/>`).join('');
+  const nodes = stage.nodes.map(([x,y,role,title,tone]) => {
+    const [ink,fill] = tones[tone];
+    return `<g><rect x="${x}" y="${y}" width="131" height="48" rx="5" fill="${fill}" stroke="${ink}" ${tone === 'anomaly' ? 'stroke-dasharray="4 3"' : ''}/>
+      <text x="${x+8}" y="${y+16}" fill="${ink}" font-size="9.5" font-weight="700">${escapeHtml(role.toUpperCase())}</text>
+      <text x="${x+8}" y="${y+34}" fill="#141413" font-size="11.2">${escapeHtml(title)}</text></g>`;
+  }).join('');
+  panel.innerHTML = `<div class="diagram-visual" role="img" aria-label="${escapeHtml(stage.label)}">
+    <svg viewBox="0 0 312 235" aria-hidden="true">
+      <text x="13" y="25" fill="#5A5852" font-family="monospace" font-size="11" font-weight="650">RESEARCH GRAPH</text>
+      ${edges}${nodes}
+    </svg>
+    <svg viewBox="312 0 250 235" aria-hidden="true">${diagramPlot(stage,index)}</svg>
+  </div>`;
+  $('diagram-caption').textContent = stage.caption;
+}
+const stageTabs = [...document.querySelectorAll('.diagram-tabs button')];
+stageTabs.forEach((button,i) => {
+  button.onclick = () => renderDiagram(i);
+  button.onkeydown = event => {
+    const next = {ArrowLeft:(i+2)%3, ArrowRight:(i+1)%3, Home:0, End:2}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    renderDiagram(next);
+    stageTabs[next].focus();
+  };
+});
+renderDiagram(0);
+
+async function loadBenchmarks() {
+  const root = $('benchmark-results');
+  try {
+    const response = await fetch('/eval-compare.json');
+    if (!response.ok) throw new Error('Benchmark report unavailable');
+    root.innerHTML = comparisonMarkup(await response.json());
+  } catch {
+    root.innerHTML = comparisonMarkup(null);
+  }
+}
+loadBenchmarks();
+$('application').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const errorOutput = $('application-error');
+  const button = form.querySelector('button');
+  const body = Object.fromEntries(new FormData(form));
+  for (const key of Object.keys(body)) body[key] = body[key].trim();
+  button.disabled = true;
+  button.textContent = 'Submitting…';
+  errorOutput.textContent = '';
+  try {
+    const response = await fetch('/api/apply', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.ok !== true || !/^EID-[0-9A-F]{6}$/.test(result.reference_id)) {
+      throw new Error(result?.error || 'The request could not be submitted. Please try again.');
+    }
+    $('reference').textContent = result.reference_id;
+    $('confirmation-message').textContent = result.message ?? 'Your access request has been recorded.';
+    form.hidden = true;
+    $('confirmation').hidden = false;
+    $('confirmation').focus();
+  } catch (error) {
+    errorOutput.textContent = error instanceof TypeError ? 'The application service is unreachable. Please try again.' : error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Submit Access Request';
+  }
+};
+</script>
+</body>
+</html>

@@ -1,3 +1,5 @@
+mod studio;
+
 use crate::{
     export,
     lab::{Domain, LabOracle},
@@ -14,8 +16,9 @@ use axum::{
     routing::{get, post},
 };
 use eidos_runtime::{
-    ledger::{Ledger, Snapshot},
+    ledger::{Ledger, Overloaded, Snapshot, Stale},
     scheduler::{Scheduler, WakeDesign},
+    workspace_store::WorkspaceEngine,
 };
 use serde::Deserialize;
 use std::{convert::Infallible, sync::Arc, time::Duration};
@@ -28,7 +31,13 @@ struct App {
 }
 pub const BENCHMARK: &str = include_str!("../web/benchmark.json");
 
-pub async fn serve(host: &str, port: u16, ledger: Ledger, seed_demo: bool) -> Result<()> {
+pub async fn serve(
+    host: &str,
+    port: u16,
+    ledger: Ledger,
+    workspaces: WorkspaceEngine,
+    seed_demo: bool,
+) -> Result<()> {
     let app = App {
         engine: Arc::new(Scheduler::new(ledger)?),
         mutations: Arc::new(Mutex::new(())),
@@ -37,22 +46,19 @@ pub async fn serve(host: &str, port: u16, ledger: Ledger, seed_demo: bool) -> Re
         reset_lab(&app, Domain::Phase).await?;
         step_lab(&app).await?;
     }
+    if seed_demo {
+        studio::seed(&workspaces).await?;
+    }
     let listener = tokio::net::TcpListener::bind((host, port)).await?;
     eprintln!("Eidos listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router(app)).await?;
+    axum::serve(listener, router(app).merge(studio::routes(workspaces))).await?;
     Ok(())
 }
 fn router(app: App) -> Router {
     Router::new()
         .route(
             "/",
-            get(|| async {
-                axum::response::Html(include_str!("../web/index.html").replacen(
-                    "name=\"eidos-mode\" content=\"static\"",
-                    "name=\"eidos-mode\" content=\"live\"",
-                    1,
-                ))
-            }),
+            get(|| async { axum::response::Html(include_str!("../web/index.html")) }),
         )
         .route(
             "/health",
@@ -120,11 +126,26 @@ type ApiResult = Result<Response, ApiError>;
 struct ApiError(StatusCode, String);
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.0, Json(serde_json::json!({"error":self.1}))).into_response()
+        let mut response = (self.0, Json(serde_json::json!({"error":self.1}))).into_response();
+        if self.0 == StatusCode::SERVICE_UNAVAILABLE {
+            response.headers_mut().insert(
+                header::RETRY_AFTER,
+                axum::http::HeaderValue::from_static("1"),
+            );
+        }
+        response
     }
 }
-fn api_error(error: impl std::fmt::Display) -> ApiError {
-    ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+fn api_error(error: impl Into<anyhow::Error>) -> ApiError {
+    let error = error.into();
+    let status = if error.is::<Overloaded>() {
+        StatusCode::SERVICE_UNAVAILABLE
+    } else if error.is::<Stale>() {
+        StatusCode::CONFLICT
+    } else {
+        StatusCode::INTERNAL_SERVER_ERROR
+    };
+    ApiError(status, error.to_string())
 }
 fn bad(error: impl std::fmt::Display) -> ApiError {
     ApiError(StatusCode::BAD_REQUEST, error.to_string())

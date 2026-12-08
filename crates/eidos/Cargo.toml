@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+eidos-graph = { path = "../eidos-graph" }
+eidos-infer = { path = "../eidos-infer" }
 eidos-runtime = { path = "../eidos-runtime" }
 eidos-sandbox = { path = "../eidos-sandbox" }
 anyhow.workspace = true

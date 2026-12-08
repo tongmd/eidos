@@ -4,3 +4,4 @@ pub mod ledger;
 pub mod oracle;
 pub mod scheduler;
 pub mod triggers;
+pub mod workspace_store;

@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eidos",
+  "main": "worker.js",
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "EIDOS_APPLICATIONS",
+      "id": "4d59d12bf2ff4c6db9f295b4934bb35f"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "eidos.stonezhang.com",
+      "custom_domain": true
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 mod bench;
 mod concurrency;
 mod episode;
+mod eval_compare;
 mod export;
 mod instrument;
 mod lab;
@@ -10,11 +11,11 @@ mod server;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use eidos_runtime::ledger::Ledger;
+use eidos_runtime::{ledger::Ledger, workspace_store::WorkspaceEngine};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(version, about = "Eidos · 格物 — Universal Auto-Research Engine")]
+#[command(version, about = "Eidos — Open-World Epistemic Graph Research Harness")]
 struct Args {
     #[command(subcommand)]
     command: Commands,
@@ -22,6 +23,7 @@ struct Args {
 #[derive(Subcommand)]
 enum Commands {
     BenchConcurrency,
+    EvalCompare(eval_compare::Options),
     Mcp {
         #[arg(long)]
         db: Option<PathBuf>,
@@ -109,6 +111,7 @@ async fn main() -> Result<()> {
             "{}",
             serde_json::to_string_pretty(&concurrency::run().await?)?
         ),
+        Commands::EvalCompare(options) => eval_compare::run(options).await?,
         Commands::Mcp {
             db,
             budget,
@@ -116,12 +119,11 @@ async fn main() -> Result<()> {
             oracle_args,
             oracle_timeout_secs,
         } => {
-            let ledger = Ledger::open_with_budget(
-                db.map_or_else(default_db, Ok)?,
-                eidos_runtime::kernel::units(budget)?,
-            )?;
+            let path = db.map_or_else(default_db, Ok)?;
+            let ledger = Ledger::open_with_budget(&path, eidos_runtime::kernel::units(budget)?)?;
             mcp::serve(
                 eidos_runtime::kernel::Kernel::new(ledger),
+                WorkspaceEngine::open(path.with_extension("workspaces.redb"))?,
                 episode::Episode::new(
                     oracle_program,
                     oracle_args,
@@ -135,7 +137,12 @@ async fn main() -> Result<()> {
             port,
             db,
             seed_demo,
-        } => server::serve(&host, port, open(db)?, seed_demo).await?,
+        } => {
+            let path = db.map_or_else(default_db, Ok)?;
+            let ledger = Ledger::open(&path)?;
+            let workspaces = WorkspaceEngine::open(path.with_extension("workspaces.redb"))?;
+            server::serve(&host, port, ledger, workspaces, seed_demo).await?;
+        }
         Commands::Bench {
             episodes,
             seed,

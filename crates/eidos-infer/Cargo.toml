@@ -1,0 +1,17 @@
+[package]
+name = "eidos-infer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+anyhow.workspace = true
+eidos-core = { path = "../eidos-core" }
+eidos-graph = { path = "../eidos-graph" }
+libm = "0.2"
+rand.workspace = true
+rand_chacha.workspace = true
+rand_distr.workspace = true
+rayon.workspace = true
+serde_json.workspace = true

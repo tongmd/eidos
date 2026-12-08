@@ -5,8 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+eidos-graph = { path = "../eidos-graph" }
+eidos-infer = { path = "../eidos-infer" }
+eidos-lit = { path = "../eidos-lit" }
 eidos-core = { path = "../eidos-core" }
 anyhow.workspace = true
+thiserror = "2"
 serde.workspace = true
 serde_json.workspace = true
 rayon.workspace = true

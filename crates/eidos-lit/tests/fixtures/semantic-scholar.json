@@ -1,0 +1,45 @@
+{
+  "total": 1,
+  "data": [
+    {
+      "paperId": "204e3073870fae3d05bcbc2f6a8e263d9b72e776",
+      "url": "https://www.semanticscholar.org/paper/204e3073870fae3d05bcbc2f6a8e263d9b72e776",
+      "title": "Attention is All you Need",
+      "year": 2017,
+      "authors": [
+        {
+          "authorId": "40348417",
+          "name": "Ashish Vaswani"
+        },
+        {
+          "authorId": "1846258",
+          "name": "Noam Shazeer"
+        },
+        {
+          "authorId": "3877127",
+          "name": "N. Parmar"
+        },
+        {
+          "authorId": "39328010",
+          "name": "J. Uszkoreit"
+        },
+        {
+          "authorId": "145024664",
+          "name": "L. Jones"
+        },
+        {
+          "authorId": "19177000",
+          "name": "Aidan N. Gomez"
+        },
+        {
+          "authorId": "40527594",
+          "name": "L. Kaiser"
+        },
+        {
+          "authorId": "3443442",
+          "name": "I. Polosukhin"
+        }
+      ]
+    }
+  ]
+}

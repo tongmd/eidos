@@ -1,9 +1,12 @@
 [workspace]
-members = ["crates/eidos-core", "crates/eidos-runtime", "crates/eidos-sandbox", "crates/eidos"]
+members = [
+    "crates/eidos-core", "crates/eidos-runtime", "crates/eidos-sandbox", "crates/eidos",
+    "crates/eidos-graph", "crates/eidos-infer", "crates/eidos-lit",
+]
 resolver = "2"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 
@@ -11,7 +14,7 @@ license = "MIT"
 anyhow = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-blake3 = "1"
+blake3 = { version = "1", features = ["pure"] }
 rayon = "1"
 rand = "0.8"
 rand_chacha = "0.3"

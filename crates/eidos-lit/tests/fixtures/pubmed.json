@@ -1,0 +1,94 @@
+{
+  "header": {
+    "type": "esummary",
+    "version": "0.3"
+  },
+  "result": {
+    "uids": [
+      "11850928"
+    ],
+    "11850928": {
+      "uid": "11850928",
+      "pubdate": "1965 Aug",
+      "epubdate": "",
+      "source": "Arch Dermatol",
+      "authors": [
+        {
+          "name": "LoPresti PJ",
+          "authtype": "Author",
+          "clusterid": ""
+        },
+        {
+          "name": "Hambrick GW Jr",
+          "authtype": "Author",
+          "clusterid": ""
+        }
+      ],
+      "lastauthor": "Hambrick GW Jr",
+      "title": "Zirconium granuloma following treatment of rhus dermatitis.",
+      "sorttitle": "zirconium granuloma following treatment of rhus dermatitis",
+      "volume": "92",
+      "issue": "2",
+      "pages": "188-91",
+      "lang": [
+        "eng"
+      ],
+      "nlmuniqueid": "0372433",
+      "issn": "0003-987X",
+      "essn": "",
+      "pubtype": [
+        "Case Reports",
+        "Journal Article",
+        "Research Support, U.S. Gov't, Non-P.H.S."
+      ],
+      "recordstatus": "PubMed - indexed for MEDLINE",
+      "pubstatus": "4",
+      "articleids": [
+        {
+          "idtype": "pubmed",
+          "idtypen": 1,
+          "value": "11850928"
+        }
+      ],
+      "history": [
+        {
+          "pubstatus": "pubmed",
+          "date": "1965/08/01 00:00"
+        },
+        {
+          "pubstatus": "medline",
+          "date": "2002/03/09 10:01"
+        },
+        {
+          "pubstatus": "entrez",
+          "date": "1965/08/01 00:00"
+        }
+      ],
+      "references": [],
+      "attributes": [
+        "Has Abstract"
+      ],
+      "pmcrefcount": "",
+      "fulljournalname": "Archives of dermatology",
+      "elocationid": "",
+      "doctype": "citation",
+      "srccontriblist": [],
+      "booktitle": "",
+      "medium": "",
+      "edition": "",
+      "publisherlocation": "",
+      "publishername": "",
+      "srcdate": "",
+      "reportnumber": "",
+      "availablefromurl": "",
+      "locationlabel": "",
+      "doccontriblist": [],
+      "docdate": "",
+      "bookname": "",
+      "chapter": "",
+      "sortpubdate": "1965/08/01 00:00",
+      "sortfirstauthor": "LoPresti PJ",
+      "vernaculartitle": ""
+    }
+  }
+}

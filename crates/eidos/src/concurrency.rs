@@ -37,7 +37,9 @@ async fn retry<T>(mut job: impl AsyncFnMut() -> Result<T>) -> Result<T> {
 
 pub async fn run() -> Result<Json> {
     let runtime = tokio::runtime::Handle::current();
-    tokio::task::spawn_blocking(move || run_threads(runtime)).await?
+    let mut report = tokio::task::spawn_blocking(move || run_threads(runtime)).await??;
+    report["workspaces"] = run_workspaces().await?;
+    Ok(report)
 }
 
 fn run_threads(runtime: tokio::runtime::Handle) -> Result<Json> {
@@ -197,4 +199,164 @@ fn run_threads(runtime: tokio::runtime::Handle) -> Result<Json> {
         "redb_commits":live.commits, "chain_head":live.chain_head,
         "assertions":{"lost_updates":0,"budget_overspend":0,"duplicate_settlements":0,"hash_chain_integrity":true}
     }))
+}
+
+async fn run_workspaces() -> Result<Json> {
+    use eidos_graph::NodeKind;
+    use eidos_runtime::workspace_store::{CreateWorkspaceReq, Stale, WorkspaceEngine, WorkspaceOp};
+    use std::sync::{Arc, atomic::AtomicUsize};
+
+    const COUNT: usize = 4;
+    const EDITS: usize = 16;
+    const WORKSPACE_BUDGET: u64 = 2;
+    let dir = tempfile::tempdir()?;
+    let engine = WorkspaceEngine::open(dir.path().join("graph.redb"))?;
+    let mut ids = Vec::new();
+    for index in 0..COUNT {
+        let workspace = engine
+            .create_workspace(CreateWorkspaceReq {
+                title: format!("Stress workspace {index}"),
+                goal: "Verify concurrent edits and budget reservations".into(),
+                domain: "Ecology".into(),
+                budget: WORKSPACE_BUDGET,
+                preset: Some("dugongs-growth".into()),
+            })
+            .await?;
+        ids.push(workspace.id);
+    }
+    let initial_nodes = engine.with_workspace(&ids[0], |_, graph| graph.nodes().len())?;
+    let ids = Arc::new(ids);
+    let stale = Arc::new(AtomicUsize::new(0));
+    let done = Arc::new(AtomicBool::new(false));
+    let start = Arc::new(Barrier::new(READERS + 1));
+    let mut readers = Vec::new();
+    for reader in 0..READERS {
+        let (ids, engine, done, start) = (ids.clone(), engine.clone(), done.clone(), start.clone());
+        readers.push(std::thread::spawn(move || -> Result<_> {
+            start.wait();
+            let mut times = Vec::new();
+            let mut reads = 0;
+            let mut heads = [0; COUNT];
+            while !done.load(Ordering::Acquire) {
+                for _ in 0..COUNT {
+                    let i = (reads + reader) % COUNT;
+                    let now = Instant::now();
+                    engine.with_workspace(&ids[i], |info, graph| {
+                        assert!(info.seq >= heads[i]);
+                        assert!(info.spent + info.reserved <= WORKSPACE_BUDGET);
+                        heads[i] = info.seq;
+                        std::hint::black_box(graph.nodes().len());
+                    })?;
+                    if reads % 127 == 0 {
+                        times.push(now.elapsed().as_nanos() as u64);
+                    }
+                    reads += 1;
+                }
+                std::thread::yield_now();
+            }
+            Ok((reads, times))
+        }));
+    }
+    let before = Instant::now();
+    start.wait();
+    let mut writers = tokio::task::JoinSet::new();
+    for writer in 0..WRITERS {
+        let (engine, ids, stale) = (engine.clone(), ids.clone(), stale.clone());
+        writers.spawn(async move {
+            let mut times = Vec::new();
+            for edit in 0..EDITS {
+                let id = &ids[(writer + edit) % COUNT];
+                let key = format!("writer/{writer}/edit/{edit}");
+                let op = WorkspaceOp::AddNode {
+                    node: NodeKind::Observable {
+                        schema: json!({"title":key}),
+                        unit: None,
+                    },
+                };
+                let begin = Instant::now();
+                loop {
+                    let expected = engine.with_workspace(id, |info, _| info.seq)?;
+                    match engine
+                        .mutate_workspace(id, expected, &key, op.clone())
+                        .await
+                    {
+                        Err(error) if error.is::<Overloaded>() => tokio::task::yield_now().await,
+                        Err(error) if error.is::<Stale>() => {
+                            stale.fetch_add(1, Ordering::Relaxed);
+                        }
+                        other => {
+                            other?;
+                            break;
+                        }
+                    }
+                }
+                times.push(begin.elapsed().as_nanos() as u64);
+            }
+            for id in ids.iter() {
+                let begin = Instant::now();
+                loop {
+                    match engine.step_workspace(id).await {
+                        Err(error) if error.is::<Overloaded>() => tokio::task::yield_now().await,
+                        Ok(_) => {
+                            times.push(begin.elapsed().as_nanos() as u64);
+                        }
+                        Err(error) if error.is::<Stale>() => {
+                            stale.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Err(error) if error.to_string() == "BudgetExhausted" => break,
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+            Ok::<_, anyhow::Error>(times)
+        });
+    }
+    let writer_result = async {
+        let mut times = Vec::new();
+        while let Some(result) = writers.join_next().await {
+            times.extend(result??);
+        }
+        Ok::<_, anyhow::Error>(times)
+    }
+    .await;
+    done.store(true, Ordering::Release);
+    let elapsed = before.elapsed().as_secs_f64();
+    let mut n_reads = 0;
+    let mut read_times = Vec::new();
+    for reader in readers {
+        let (count, times) = reader
+            .join()
+            .map_err(|_| anyhow::anyhow!("workspace reader failed"))??;
+        n_reads += count;
+        read_times.extend(times);
+    }
+    let write_times = writer_result?;
+    for id in ids.iter() {
+        engine.with_workspace(id, |info, graph| {
+            ensure!(
+                info.spent == WORKSPACE_BUDGET && info.reserved == 0,
+                "missing settlement or budget overspend"
+            );
+            ensure!(
+                graph.nodes().len()
+                    == initial_nodes + WRITERS * EDITS / COUNT + WORKSPACE_BUDGET as usize,
+                "lost graph updates"
+            );
+            ensure!(
+                info.seq == 1 + (WRITERS * EDITS / COUNT) as u64 + 2 * WORKSPACE_BUDGET,
+                "duplicate or missing event"
+            );
+            Ok(())
+        })??;
+    }
+    let rejections = stale.load(Ordering::Relaxed);
+    ensure!(rejections > 0, "no workspace CAS conflicts were exercised");
+    let writes = WRITERS * EDITS + COUNT * 2 * WORKSPACE_BUDGET as usize;
+    Ok(
+        json!({"workspace_count":COUNT,"reads":n_reads,"writes":writes,"elapsed_s":elapsed,
+        "reads_per_second":n_reads as f64/elapsed,"writes_per_second":writes as f64/elapsed,
+        "read_latency":latency(read_times),"write_latency":latency(write_times),
+        "redb_commits":engine.commits(),"stale_cas_rejections":rejections,
+        "assertions":{"lost_updates":0,"budget_overspend":0,"duplicate_settlements":0}}),
+    )
 }

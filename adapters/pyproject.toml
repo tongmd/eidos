@@ -1,0 +1,16 @@
+[project]
+name = "eidos-adapters"
+version = "0.3.0"
+description = "Optional Pyro probabilistic grounder and authoritative benchmark adapters for Eidos"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "pandas>=2.2",
+    "torch>=2.3",
+    "pyro-ppl>=1.9",
+    "pymc>=5.16",
+]
+
+[tool.uv]
+package = false

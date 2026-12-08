@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <rect width="256" height="256" rx="52" fill="#141517"/>
+  <!-- Outer precision aperture arc -->
+  <path d="M 203.5 100.5 A 80 80 0 1 0 203.5 155.5" stroke="#F7F5F0" stroke-width="14" stroke-linecap="butt"/>
+  <!-- Inner E-aperture arc + bar -->
+  <path d="M 167 89 A 55 55 0 1 0 128 183" stroke="#F7F5F0" stroke-width="14" stroke-linecap="butt"/>
+  <line x1="73" y1="128" x2="122" y2="128" stroke="#F7F5F0" stroke-width="14" stroke-linecap="butt"/>
+  <!-- Single vermilion focal point -->
+  <circle cx="166" cy="128" r="14" fill="#C84B31"/>
+</svg>

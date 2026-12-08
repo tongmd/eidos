@@ -18,6 +18,13 @@ def load_rows(csv_path: Path) -> list[dict[str, str]]:
 
 
 def parse_float(val: Any) -> float | None:
+    if val is not None:
+        val = val.strip()
+        if val.lower() in ("true", "false"):
+            return float(val.lower() == "true")
+        # Archaeology exports decimal commas inside quoted CSV fields.
+        if val.count(",") == 1 and "." not in val:
+            val = val.replace(",", ".")
     try:
         x = float(val)
         return x if math.isfinite(x) else None
@@ -88,26 +95,36 @@ def compute_stat(rows: list[dict[str, str]], action: dict[str, Any]) -> tuple[fl
 def main() -> int:
     parser = argparse.ArgumentParser(description="Eidos JSONL v1 adapter for DiscoveryBench CSV datasets")
     parser.add_argument("--csv", type=Path, required=True, help="Path to a DiscoveryBench task CSV file")
+    parser.add_argument("--worker", action="store_true")
     args = parser.parse_args()
 
-    line = sys.stdin.readline()
-    if not line.strip():
-        return 0
-    req = json.loads(line)
-    qid = req.get("id")
-    if req.get("version") != 1:
-        print(json.dumps({"version": 1, "id": qid, "error": "unsupported protocol version"}))
-        return 0
-
-    try:
-        rows = load_rows(args.csv)
-        action = req.get("action") or {}
-        subset = filter_rows(rows, action)
-        value, se = compute_stat(subset, action)
-        noise: Any = {"Gaussian": {"sigma": se}} if se > 0 else "Exact"
-        print(json.dumps({"version": 1, "id": qid, "measurement": {"outcome": value, "noise_model": noise}}))
-    except Exception as exc:
-        print(json.dumps({"version": 1, "id": qid, "error": str(exc)}))
+    rows = load_rows(args.csv)
+    for line in sys.stdin:
+        qid = None
+        try:
+            req = json.loads(line)
+            qid = req.get("id")
+            if req.get("version") != 1:
+                raise ValueError("unsupported protocol version")
+            if req.get("op") == "describe":
+                columns = {
+                    col: sum(parse_float(row.get(col)) is not None for row in rows)
+                    for col in (rows[0] if rows else [])
+                    if col
+                }
+                result = {"columns": columns, "rows": len(rows)}
+            else:
+                action = req.get("action") or {}
+                subset = filter_rows(rows, action)
+                value, se = compute_stat(subset, action)
+                noise: Any = {"Gaussian": {"sigma": se}} if se > 0 else "Exact"
+                result = {"measurement": {"outcome": value, "noise_model": noise}}
+            encoded = json.dumps({"version": 1, "id": qid, **result}, allow_nan=False)
+        except Exception as exc:
+            encoded = json.dumps({"version": 1, "id": qid, "error": str(exc)})
+        print(encoded, flush=True)
+        if not args.worker:
+            break
     return 0
 
 

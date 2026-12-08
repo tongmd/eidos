@@ -7,6 +7,9 @@ use eidos_runtime::{
     core::ir::{ContentHash, Inputs},
     kernel::{Candidate, Kernel, Submit},
     oracle::read_line_bounded,
+    workspace_store::{
+        LiteratureRequest, MutationRequest, ViewQuery, VisualRequest, WorkspaceEngine, WorkspaceOp,
+    },
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -30,6 +33,30 @@ enum ToolCall {
     },
     InspectLedger(Inspect),
     CallInstrument(Instrument),
+    GraphInspect {
+        workspace_id: Option<String>,
+        #[serde(flatten)]
+        view: ViewQuery,
+    },
+    GraphMutate {
+        workspace_id: String,
+        #[serde(flatten)]
+        request: Box<MutationRequest>,
+    },
+    SearchLiterature {
+        workspace_id: String,
+        #[serde(flatten)]
+        request: LiteratureRequest,
+    },
+    RankQuestions {
+        workspace_id: String,
+        candidates: Vec<eidos_infer::curiosity::Question>,
+    },
+    PublishVisual {
+        workspace_id: String,
+        #[serde(flatten)]
+        request: VisualRequest,
+    },
 }
 
 #[derive(Deserialize)]
@@ -62,6 +89,7 @@ enum Query {
 struct Dispatcher {
     kernel: Kernel,
     episode: Episode,
+    workspaces: WorkspaceEngine,
 }
 impl Dispatcher {
     async fn dispatch(&self, call: ToolCall) -> Result<Value> {
@@ -179,6 +207,71 @@ impl Dispatcher {
                 )
             }
             ToolCall::CallInstrument(call) => instrument::call(&self.kernel, call).await,
+            ToolCall::GraphInspect { workspace_id, view } => {
+                let Some(id) = workspace_id else {
+                    return Ok(json!({"workspaces":self.workspaces.list_workspaces()}));
+                };
+                let engine = self.workspaces.clone();
+                Ok(serde_json::to_value(
+                    tokio::task::spawn_blocking(move || {
+                        engine.get_workspace_view(&id, view.zoom_level, &view.expanded_concepts)
+                    })
+                    .await??,
+                )?)
+            }
+            ToolCall::GraphMutate {
+                workspace_id,
+                request,
+            } => Ok(serde_json::to_value(
+                self.workspaces
+                    .mutate_workspace(
+                        &workspace_id,
+                        request.expected_seq,
+                        &request.idempotency_key,
+                        request.op,
+                    )
+                    .await?,
+            )?),
+            ToolCall::SearchLiterature {
+                workspace_id,
+                request,
+            } => Ok(serde_json::to_value(
+                self.workspaces
+                    .search_literature(
+                        &workspace_id,
+                        &request.query,
+                        &request.sources,
+                        request.limit,
+                        request.attach,
+                    )
+                    .await?,
+            )?),
+            ToolCall::RankQuestions {
+                workspace_id,
+                candidates,
+            } => {
+                let engine = self.workspaces.clone();
+                let ranking = tokio::task::spawn_blocking(move || {
+                    engine.rank_questions(&workspace_id, &candidates)
+                })
+                .await??;
+                Ok(json!({"ranking":ranking}))
+            }
+            ToolCall::PublishVisual {
+                workspace_id,
+                request,
+            } => Ok(serde_json::to_value(
+                self.workspaces
+                    .mutate_workspace(
+                        &workspace_id,
+                        request.expected_seq,
+                        &request.idempotency_key,
+                        WorkspaceOp::AttachVisual {
+                            visual: request.visual,
+                        },
+                    )
+                    .await?,
+            )?),
         }
     }
 }
@@ -197,7 +290,17 @@ fn tools() -> Value {
             "inputSchema":object(json!({"query":{"enum":["top_theories","hardest_counterexamples","theory_diff","raw_observations","trials"]},
                 "limit":{"type":"integer","minimum":0,"maximum":100},"id":{"type":"string"},"other_id":{"type":"string"}}),json!([]))},
         {"name":"call_instrument","description":"Simplify with egg or verify a Z3 divergence witness",
-            "inputSchema":object(json!({"instrument":{"enum":["egg_simplify","z3_divergence"]},"payload":{"type":"object"}}),json!(["instrument","payload"]))}
+            "inputSchema":object(json!({"instrument":{"enum":["egg_simplify","z3_divergence"]},"payload":{"type":"object"}}),json!(["instrument","payload"]))},
+        {"name":"graph_inspect","description":"List workspaces or inspect a projected graph and its evidence",
+            "inputSchema":object(json!({"workspace_id":{"type":"string"},"zoom_level":{"type":"integer","minimum":0},"expanded_concepts":{"type":"array","items":{"type":"string"}}}),json!([]))},
+        {"name":"graph_mutate","description":"Apply an idempotent graph operation at the expected workspace sequence",
+            "inputSchema":object(json!({"workspace_id":{"type":"string"},"expected_seq":{"type":"integer"},"idempotency_key":{"type":"string"},"op":{"type":"object"}}),json!(["workspace_id","expected_seq","idempotency_key","op"]))},
+        {"name":"search_literature","description":"Search selected literature providers and optionally attach results",
+            "inputSchema":object(json!({"workspace_id":{"type":"string"},"query":{"type":"string"},"sources":{"type":"array","items":{"enum":["arxiv","semantic_scholar","pubmed"]}},"limit":{"type":"integer","minimum":1,"maximum":25},"attach":{"type":"boolean"}}),json!(["workspace_id","query"]))},
+        {"name":"rank_questions","description":"Rank questions by information gain or graph value per unit cost",
+            "inputSchema":object(json!({"workspace_id":{"type":"string"},"candidates":{"type":"array","items":{"type":"object"}}}),json!(["workspace_id","candidates"]))},
+        {"name":"publish_visual","description":"Attach a visualization with verified scientific evidence references",
+            "inputSchema":object(json!({"workspace_id":{"type":"string"},"expected_seq":{"type":"integer"},"idempotency_key":{"type":"string"},"visual":{"type":"object"}}),json!(["workspace_id","expected_seq","idempotency_key","visual"]))}
     ]})
 }
 
@@ -222,8 +325,12 @@ async fn tool_response(dispatcher: Arc<Dispatcher>, id: Value, params: Value) ->
     json!({"jsonrpc":"2.0","id":id,"result":envelope})
 }
 
-pub async fn serve(kernel: Kernel, episode: Episode) -> Result<()> {
-    let dispatcher = Arc::new(Dispatcher { kernel, episode });
+pub async fn serve(kernel: Kernel, workspaces: WorkspaceEngine, episode: Episode) -> Result<()> {
+    let dispatcher = Arc::new(Dispatcher {
+        kernel,
+        episode,
+        workspaces,
+    });
     let (input, mut reader) = tokio::sync::mpsc::channel(16);
     tokio::spawn(async move {
         let mut reader = BufReader::new(tokio::io::stdin());

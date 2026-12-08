@@ -48,7 +48,7 @@ impl Mcp {
                 .as_array()
                 .unwrap()
                 .len(),
-            5
+            10
         );
         Ok(server)
     }
@@ -167,4 +167,42 @@ fn mcp_round_trip_and_stateful_episode_restart() -> Result<()> {
     );
     assert_eq!(third["remaining_budget"], 0.0);
     server.close()
+}
+
+#[tokio::test]
+async fn workspace_tools_share_the_durable_studio_store() -> Result<()> {
+    use eidos_runtime::workspace_store::{CreateWorkspaceReq, WorkspaceEngine};
+    let dir = tempfile::tempdir()?;
+    let db = dir.path().join("mcp.redb");
+    let engine = WorkspaceEngine::open(db.with_extension("workspaces.redb"))?;
+    let workspace = engine
+        .create_workspace(CreateWorkspaceReq {
+            title: "Dugongs".into(),
+            goal: "Compare growth models".into(),
+            domain: "Ecology".into(),
+            budget: 4,
+            preset: Some("dugongs-growth".into()),
+        })
+        .await?;
+    // The actor owns the database, so let the originating runtime close it before opening stdio MCP.
+    let mut updates = engine.subscribe();
+    drop(engine);
+    while updates.changed().await.is_ok() {}
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        let mut mcp = Mcp::start(&db)?;
+        let id = &workspace.id;
+        let overview = mcp.tool("graph_inspect",json!({"workspace_id":id}))?;
+        assert_eq!(overview["workspace"]["seq"],1);
+        let candidate = overview["next_questions"][0]["question"].clone();
+        let ranked = mcp.tool("rank_questions",json!({"workspace_id":id,"candidates":[candidate]}))?;
+        assert!(ranked["ranking"][0]["why_it_matters"].is_string());
+        let edit = mcp.tool("graph_mutate",json!({"workspace_id":id,"expected_seq":1,"idempotency_key":"mcp-edit",
+            "op":{"kind":"add_node","node":{"kind":"observable","schema":{"title":"time"}}}}))?;
+        assert_eq!(edit["seq"],2);
+        let published = mcp.tool("publish_visual",json!({"workspace_id":id,"expected_seq":2,"idempotency_key":"mcp-viz","visual":overview["visuals"][0]}))?;
+        assert_eq!(published["seq"],3);
+        let error = mcp.request("tools/call",json!({"name":"search_literature","arguments":{"workspace_id":id,"query":"","sources":["arxiv"]}}))?;
+        assert_eq!(error["isError"],true);
+        mcp.close()
+    }).await?
 }

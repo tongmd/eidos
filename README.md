@@ -1,12 +1,36 @@
-# Eidos · 格物
+# Eidos
 
-![Eidos · 格物](assets/eidos-banner.png)
+![Eidos](assets/eidos-banner.png)
 
-**A universal Auto-Research Engine and Epistemic OS in Rust.** Eidos turns observations into scoped, executable hypotheses, selects informative experiments, revises the abstraction library, and records how every claim changed.
+**An Open-World Epistemic Graph Research Harness in Pure Rust.** Eidos gives autonomous research agents a living multi-scale epistemic graph connecting literature, statistical grounding, active experiment design, and demand-driven concept discovery — with zero SQLite dependencies, lock-free multi-reader snapshots, and verifiable provenance.
 
-**Observation → Abstraction → Question → Search & Reorganization → Feedback**
+**Observe & Literature → Grounded Belief Propagation → Active Questioning (EIG + G-VoI) → Demand-Driven Abstraction & Regime Split → Evidence-Bound Visuals**
 
-[中文文档](README.zh-CN.md) · [Console demo](https://eidos.stonezhang.com)
+[Website & Request Access](https://eidos.stonezhang.com) · [中文文档](README.zh-CN.md)
+
+## What's New in v0.3.0
+
+- **Open-World Multi-Scale Epistemic Graphs (`eidos-graph`)**: Content-addressed (BLAKE3) nodes (`Observable`, `Literature`, `Hypothesis`, `Concept`, `Evidence`), validated reversible graph surgery (`split_scope`, `coarsen` gated by `AbstractionCertificate`, `invent_latent`), zoomable concept/mechanism projections, and evidence-bound `DynamicVizSpec` charts.
+- **Pure-Rust Probabilistic & Structural Inference (`eidos-infer`)**: Behavioral-family anti-dilution log-posteriors + monotonic **Open-World Escape Mass** $P(M_{\text{open}} \mid D)$, pure-Rust conjugate & importance-sampled parametric updaters, damped directed belief propagation, parallel Nested Monte Carlo EIG + Graph Value of Information (G-VoI) with plain-English `why_it_matters` rationales, demand-driven `AbstractionAdvisor` (anti-premature-abstraction invariant), and strict failure isolation (`InfraError` / `EstimatorCollapse` never falsify scientific hypotheses).
+- **Async Literature Grounding (`eidos-lit`)**: Pure-Rust `reqwest` (`rustls-tls`, zero OpenSSL) queries against arXiv, Semantic Scholar, and PubMed with offline-tested parsers.
+- **Optional Pyro Grounder (`adapters/pyro_grounder.py`)**: JSONL v1 subprocess grounder using Pyro SVI (`AutoNormal` + `Trace_ELBO`) and Nested Monte Carlo EIG for nonlinear, hierarchical, and sequence-motif models (managed in an isolated `uv` venv in `adapters/`).
+- **Human-First Local Research Studio (`eidos serve --seed-demo`)**: 4 calm views (*Understanding*, *Literature*, *Experiments & Visuals*, *Compare: Eidos vs. Bare*) with live SSE updates, natural-language steering, and raw math/hashes tucked in a collapsed `Provenance & Math Audit` drawer.
+- **Controlled Head-to-Head Benchmark Harness (`eidos eval-compare`)**: Runs paired `bare` vs `graph-only` vs `eidos-full` evaluations on authoritative third-party suites (**BoxingGym**, **DiscoveryBench**, **AI-Feynman / SRBench**) defaulting to the `agy` CLI harness (`--harness agy|codex|dsh|qwen|zcode|mock`).
+
+### Measured Head-to-Head Results (`v0.3.0`, `agy` / `gemini-4-hydrogen-low`, 27 paired runs, seed 42, budget 4)
+
+| Suite | Metric | Bare | Graph-only | Eidos-full | Key Per-Task Finding |
+| --- | --- | ---: | ---: | ---: | --- |
+| **BoxingGym** (+ Pyro) | `dugongs` held-out RMSE | 0.2278 | 0.2094 | **0.1480** | **-35.1% RMSE**, better NLL (`-0.014 → -0.075`) |
+| **BoxingGym** (+ Pyro) | `location_finding` RMSE | 8.7628 | **1.3414** | 2.1949 | **-75.0% RMSE** (`eidos-full`), **-84.7%** (`graph-only`) |
+| **BoxingGym** (+ Pyro) | `peregrines` RMSE | **13.0866** | 87.0840 | 58.7239 | Unscaled `O(1)` priors hurt on `O(100)` count scale (honest failure mode) |
+| **DiscoveryBench** | Claim accuracy / Failure isolation | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 100% accuracy & fault isolation across `worldbank`, `archaeology`, `nls_ses` |
+| **AI-Feynman / SRBench** | OOD RMSE (3 tasks) | 15.5687 | 15.5682 | **14.0182** | **-10.0% OOD RMSE** & `+0.025` $R^2$ on piecewise phase-shift (`I.14.3-piecewise-regime`) |
+
+### Release Concurrency Benchmark (`eidos bench-concurrency`, 64 readers / 16 writers)
+
+- **Multi-workspace Epistemic Graphs**: **14.1M reads/s** (`0.042 µs` p50, `0.167 µs` p99), `469 writes/s`, `793` stale CAS writes cleanly rejected, **0 lost updates, 0 budget overspend, 0 duplicate settlements**.
+- **Ledger Engine**: **86.1M reads/s** (`0.042 µs` p50, `0.292 µs` p99), `1,055 writes/s`, `93` redb group commits for `896` writes, **hash chain verified**.
 
 ## Quickstart
 
@@ -58,6 +82,14 @@ flowchart LR
 - **Runtime.** A bounded single writer batches validated commands into durable redb transactions. Committed snapshots are published through ArcSwap. Attempts are recorded before execution. Recovery closes interrupted attempts as execution errors before issuing a new query.
 
 The built-in evaluator executes the symbolic representation. Other IR variants can be stored in the graph for adapter implementations. The version 1 JSONL adapter sends one request per process as `{"version":1,"id":"<question hash>","action":{"x":2}}` and expects the same version and ID with either `"measurement":{"outcome":4,"noise_model":"Exact"}` or an `"error"` string. The command runner sends only the intervention object, and expects the measurement object on stdout. It captures stdout, stderr, and the request as content-addressed artifacts.
+
+## v0.3 Stage 1 libraries
+
+- `eidos-graph` stores content-addressed scientific records and validates reversible scope splits, coarsening, latent proposals, and evidence-bound visualizations. Undo receipts apply to the exact current graph revision, in reverse edit order. Scope predicates and grounder specs are declarations; this crate does not execute them.
+- `eidos-infer` compares behavioral families against a full-support escape model, optionally updated with earlier comparable measurements. It scores questions, propagates grounded structural beliefs, and checks compression against a caller-supplied held-out likelihood budget. Proposed edges do not propagate scientific belief.
+- `eidos-lit` queries arXiv, Semantic Scholar, and PubMed concurrently, returning partial results and per-provider diagnostics. Set `SEMANTIC_SCHOLAR_API_KEY`, `NCBI_API_KEY`, and `NCBI_EMAIL` if needed. Parser tests run offline.
+
+These libraries do not yet change the v0.2 CLI, MCP toolset, or persistent ledger schema.
 
 ## v0.2 MCP laboratory
 

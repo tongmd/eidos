@@ -59,44 +59,45 @@ def main() -> int:
     parser.add_argument("--alt-equation", help="Formula active when regime_var >= regime_threshold")
     parser.add_argument("--sigma", type=float, default=0.0, help="Additive Gaussian observation noise")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--worker", action="store_true")
     args = parser.parse_args()
 
-    line = sys.stdin.readline()
-    if not line.strip():
-        return 0
-    req = json.loads(line)
-    qid = req.get("id")
-    if req.get("version") != 1:
-        print(json.dumps({"version": 1, "id": qid, "error": "unsupported protocol version"}))
-        return 0
+    for line in sys.stdin:
+        req = json.loads(line)
+        qid = req.get("id")
+        if req.get("version") != 1:
+            print(json.dumps({"version": 1, "id": qid, "error": "unsupported protocol version"}), flush=True)
+            continue
 
-    try:
-        if args.equation:
-            formula = args.equation
-        elif args.csv and args.equation_id:
-            formula = load_equation_from_csv(args.csv, args.equation_id)
-        else:
-            raise ValueError("Provide either --equation or (--csv and --equation-id)")
+        try:
+            if args.equation:
+                formula = args.equation
+            elif args.csv and args.equation_id:
+                formula = load_equation_from_csv(args.csv, args.equation_id)
+            else:
+                raise ValueError("Provide either --equation or (--csv and --equation-id)")
 
-        action = {str(k): float(v) for k, v in (req.get("action") or {}).items()}
-        if (
-            args.regime_var
-            and args.regime_threshold is not None
-            and args.alt_equation
-            and action.get(args.regime_var, float("-inf")) >= args.regime_threshold
-        ):
-            formula = args.alt_equation
+            action = {str(k): float(v) for k, v in (req.get("action") or {}).items()}
+            if (
+                args.regime_var
+                and args.regime_threshold is not None
+                and args.alt_equation
+                and action.get(args.regime_var, float("-inf")) >= args.regime_threshold
+            ):
+                formula = args.alt_equation
 
-        y = eval_formula(formula, action)
-        if args.sigma > 0.0:
-            rng = random.Random(f"{args.seed}:{qid}:{sorted(action.items())}")
-            y += rng.gauss(0.0, args.sigma)
-            noise: Any = {"Gaussian": {"sigma": args.sigma}}
-        else:
-            noise = "Exact"
-        print(json.dumps({"version": 1, "id": qid, "measurement": {"outcome": y, "noise_model": noise}}))
-    except Exception as exc:
-        print(json.dumps({"version": 1, "id": qid, "error": str(exc)}))
+            y = eval_formula(formula, action)
+            if args.sigma > 0.0:
+                rng = random.Random(f"{args.seed}:{qid}:{sorted(action.items())}")
+                y += rng.gauss(0.0, args.sigma)
+                noise: Any = {"Gaussian": {"sigma": args.sigma}}
+            else:
+                noise = "Exact"
+            print(json.dumps({"version": 1, "id": qid, "measurement": {"outcome": y, "noise_model": noise}}, allow_nan=False), flush=True)
+        except Exception as exc:
+            print(json.dumps({"version": 1, "id": qid, "error": str(exc)}), flush=True)
+        if not args.worker:
+            break
     return 0
 
 
