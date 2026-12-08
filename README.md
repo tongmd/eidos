@@ -173,9 +173,28 @@ Write throughput counts committed mutations. Write latency measures successful t
 
 Real scientific evaluation should adapt established third-party benchmarks rather than relying only on homegrown synthetic tests. Eidos includes `JsonlSubprocessOracle` v1 adapters in [`adapters/`](adapters/README.md) for:
 
+- **MLGym** ([`facebookresearch/MLGym`](https://github.com/facebookresearch/MLGym), Meta FAIR + UCSB, arXiv:2502.14499) — [`adapters/mlgym_autoresearch_eval.py`](adapters/mlgym_autoresearch_eval.py) for end-to-end real-code AutoResearch (editing real ML/DL/game-theory Python code, executing locally on CPU/Apple Silicon MPS, grading against strictly hidden test sets/opponents).
+- **NewtonBench** ([`HKUST-KnowComp/NewtonBench`](https://github.com/HKUST-KnowComp/NewtonBench), ICLR 2026) — [`adapters/newtonbench_eval.py`](adapters/newtonbench_eval.py) for counterfactual noisy physical law discovery.
 - **BoxingGym** ([`kanishkg/boxing-gym`](https://github.com/kanishkg/boxing-gym), ICLR 2025) — [`adapters/boxinggym_oracle.py`](adapters/boxinggym_oracle.py) across all 10 PyMC generative experimental-design environments.
 - **AI-Feynman / SRBench / LLM-SRBench** ([`SJ001/AI-Feynman`](https://github.com/SJ001/AI-Feynman), [`deep-symbolic-mathematics/llm-srbench`](https://github.com/deep-symbolic-mathematics/llm-srbench)) — [`adapters/feynman_srbench_oracle.py`](adapters/feynman_srbench_oracle.py) for physics equation discovery and regime-shift wrappers over upstream CSV tables.
 - **DiscoveryBench** ([`allenai/discoverybench`](https://github.com/allenai/discoverybench), AI2) — [`adapters/discoverybench_oracle.py`](adapters/discoverybench_oracle.py) for real-world CSV data-driven hypothesis testing.
+
+### Real-Code AutoResearch Evaluation (`facebookresearch/MLGym`, zero test leakage)
+
+Paired strictly budget-matched comparison (**8 real code executions per arm**, hidden test labels & hidden opponents isolated outside the workspace) comparing a strong Karpathy-style keep/revert loop (**Bare**) against **Eidos Epistemic Graph** (branching lineage, closed-form Bayesian Ridge factor attribution, `InfraError` isolation, `m_open` stagnation pivot, and v2 `STRONG_PRIOR_ANCHOR` + `SYNTHESIZE_BRANCHES`) on **`gpt-6-luna`** and **`deepseek-v4.1-flash`**:
+
+![Real-Code MLGym AutoResearch Results](assets/mlgym-autoresearch-results.png)
+
+| Model | Official MLGym Task | Baseline | Bare (8 iters) | Eidos v1 | Eidos v2 | Delta (Best Eidos − Bare) | Key Mechanistic Takeaway |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `gpt-6-luna` | `prisoners_dilemma` (Hidden 11-bot) | `2.3743` | `2.4642` | **`2.5826`** | — | **`+0.1183`** (`2.3×` gain) | `m_open=0.92` pivot broke heuristic loop → invented conditional Beta-Binomial opponent belief (`226s` vs `434s`, above MLGym `claude-3.5-sonnet` `2.567`). |
+| `gpt-6-luna` | `fmnist` (PyTorch MPS CV, 10k test) | `0.7311` | `0.9155` | **`0.9238`** | — | **`+0.0083`** (`-9.8%` err) | `H3` isolated & refuted random translations; Bare bundled it on Iter 2 and dragged it through Iter 8 (`497s` vs `691s`, above MLGym `gpt-o1` `0.920`). |
+| `gpt-6-luna` | `blotto` (Hidden opponent) | `-0.2504` | `0.2515` | `0.2479` | `0.2417` *(ora `0.2508`)* | `-0.0036` | Both converged on the 4-field 30-soldier concentration plateau (~`0.25`, matching MLGym `gpt-o1` `0.248`). |
+| `gpt-6-luna` | `house_price` (Ames Tabular ML) | `0.8800` | **`0.9394`** | `0.8990` | `0.9172` *(ora `0.9188`)* | `-0.0222` | Honest flaw & fix: v1's 1–3 factor rule throttled strong priors on `H1`; v2's `STRONG_PRIOR_ANCHOR` recovered `+0.0182 R²` (`0.8990→0.9172`), while Bare gained extra data by training on `train+val` via CV. |
+| `deepseek-v4.1-flash` | `fmnist` (PyTorch MPS CV, 10k test) | `0.7311` | **`0.9285`** | `0.9157` | — | `-0.0128` | Eidos `InfraError` recovery raised valid run rate **`25% → 62%`**, though v1 baby-step throttle limited peak depth vs Bare's Iter 5 ResNet jump. |
+| `deepseek-v4.1-flash` | `house_price` (Ames Tabular ML) | `0.8800` | **`0.9361`** | `0.9042` | — | `-0.0320` | Both arms hit reasoning-token truncation (`valid`: `50%` Bare / `38%` Eidos); v1 baby-step throttle limited Step 1. |
+
+*Note on API-blocked runs:* `deepseek-v4.1-flash` on `blotto` and `prisoners_dilemma` repeatedly exhausted internal `reasoning_tokens` (`finish_reason=length` / `ReadTimeout`) on ChatAnywhere and is recorded honestly in [`adapters/mlgym_autoresearch_results.json`](adapters/mlgym_autoresearch_results.json) without extrapolation.
 
 ## Built-in Rust regression & ablation suite (`eidos bench`)
 
