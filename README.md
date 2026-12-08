@@ -17,6 +17,30 @@
 - **Human-First Local Research Studio (`eidos serve --seed-demo`)**: 4 calm views (*Understanding*, *Literature*, *Experiments & Visuals*, *Compare: Eidos vs. Bare*) with live SSE updates, natural-language steering, and raw math/hashes tucked in a collapsed `Provenance & Math Audit` drawer.
 - **Controlled Head-to-Head Benchmark Harness (`eidos eval-compare`)**: Runs paired `bare` vs `graph-only` vs `eidos-full` evaluations on authoritative third-party suites (**BoxingGym**, **DiscoveryBench**, **AI-Feynman / SRBench**) defaulting to the `agy` CLI harness (`--harness agy|codex|dsh|qwen|zcode|mock`).
 
+### Contamination-Free Scientific Discovery Results (Official NewtonBench ICLR 2026 & Blinded 4D Simulators)
+
+![Eidos v0.3 Contamination-Free Scientific Discovery Results](assets/scientific-results.png)
+
+#### 1. Official NewtonBench (ICLR 2026, `HKUST-KnowComp/NewtonBench`, 12 Counterfactual Shifted Laws across 6 Domains, `noise=1%`, `max_turns=6`)
+
+| Model | Arm | Exact Discovery (`RMSLE <= 0.02`) | Median RMSLE | Mean RMSLE | Avg Experiments |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `gpt-4o-mini` | Bare (`vanilla_agent`) | `0.0%` (`0/12`) | `4.3382` | `7.1490` | `29.8` |
+| `gpt-4o-mini` | **Eidos v0.3** | **`58.3%` (`7/12`)** | **`0.0141` (308x lower)** | **`1.3401`** | **`16.0` (-46%)** |
+| `gpt-4.1-mini` | Bare (`vanilla_agent`) | `0.0%` (`0/12`) | `3.6415` | `7.6466` | `42.3` |
+| `gpt-4.1-mini` | **Eidos v0.3** | **`41.7%` (`5/12`)** | **`0.4459` (8.2x lower)** | **`1.2403`** | **`30.0` (-29%)** |
+| `claude-sonnet-4-6` | Bare (`vanilla_agent`) | `41.7%` (`5/12`) | `0.0511` | `3.3357` | `44.7` |
+| `claude-sonnet-4-6` | **Eidos v0.3** | **`75.0%` (`9/12`)** | **`0.00046` (111x lower)** | **`0.2471`** | `46.8` |
+
+#### 2. Blinded 4D Real Numerical Simulators (`agy` / `gemini-4-hydrogen-low`, 12 simulations, 36 unseen 4D OOD tests + real simulator-verified interventions)
+
+| Blinded 4D Simulator (Permuted Channels + Distractor) | Bare OOD RMSE | Eidos OOD RMSE | Bare Interv. Hit / Regret | Eidos Interv. Hit / Regret |
+| --- | ---: | ---: | ---: | ---: |
+| Sakaguchi–Kuramoto RK4 (64 oscillators, World 1) | `0.1277` (`R²=0.720`) | **`0.1213` (`R²=0.748`, -5.0%)** | `FAIL` / `1.168` | **`PASS` / `0.021` (56x lower)** |
+| Sakaguchi–Kuramoto RK4 (64 oscillators, World 2) | `0.1794` (`R²=0.603`) | **`0.1375` (`R²=0.766`, -23.4%)** | `FAIL` / `1.316` | **`PASS` / `0.026` (51x lower)** |
+| Stochastic Gene Circuit SDE (`O(400)` mRNA, World 1) | `39.87` (`R²=0.928`) | **`26.11` (`R²=0.969`, -34.5%)** | `PASS` / `0.039` | `PASS` / `0.065` |
+| Stochastic Gene Circuit SDE (`O(400)` mRNA, World 2) | `15.90` (`R²=0.987`) | **`12.88` (`R²=0.991`, -19.0%)** | `PASS` / `0.054` | **`PASS` / `0.021` (-61%)** |
+
 ### Measured Head-to-Head Results (`v0.3.0`, `agy` / `gemini-4-hydrogen-low`, 27 paired runs, seed 42, budget 4)
 
 | Suite | Metric | Bare | Graph-only | Eidos-full | Key Per-Task Finding |

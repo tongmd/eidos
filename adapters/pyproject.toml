@@ -10,6 +10,10 @@ dependencies = [
     "torch>=2.3",
     "pyro-ppl>=1.9",
     "pymc>=5.16",
+    "python-dotenv>=1.0",
+    "openai>=1.68",
+    "requests>=2.32",
+    "scikit-learn>=1.5",
 ]
 
 [tool.uv]
