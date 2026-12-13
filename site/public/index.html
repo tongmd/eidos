@@ -171,7 +171,7 @@ footer a + a { margin-left:12px }
 <main>
   <section class="shell hero">
     <div class="hero-copy">
-      <p class="label">Open-world scientific research harness · Pure Rust</p>
+      <p class="label">Open-world scientific research harness, Pure Rust</p>
       <h1>Ask better questions. <span>Abstract only when the data demands it.</span></h1>
       <p>Eidos gives research agents a living epistemic graph that connects published evidence, statistical grounding, and the next experiment. When observations expose a gap, agents can test where an explanation breaks and introduce a concept that fits the evidence.</p>
       <div class="actions">
@@ -211,7 +211,7 @@ footer a + a { margin-left:12px }
       <div class="section-head"><h2>Architecture &amp; High Concurrency</h2></div>
       <div class="architecture-grid">
         <article><h3>Rust storage</h3><p>Pure Rust with redb transactions and ArcSwap snapshots. Zero SQLite. A bounded writer batches commits.</p></article>
-        <article><h3>Lock-free readers</h3><p class="measurement">0.042 µs p50 · 0.167 µs p99</p><p>14.1M workspace reads/s (86.1M ledger reads/s) in a release <code>bench-concurrency</code> run across 64 readers and 16 writers with zero lost updates.</p></article>
+        <article><h3>Lock-free readers</h3><p class="measurement">0.042 µs p50, 0.167 µs p99</p><p>14.1M workspace reads/s (86.1M ledger reads/s) in a release <code>bench-concurrency</code> run across 64 readers and 16 writers with zero lost updates.</p></article>
         <article><h3>Optional Pyro SVI</h3><p>Ground quantitative hypotheses with a separate stochastic variational inference worker.</p></article>
         <article><h3>MCP server</h3><p>Give compatible research agents access to workspace evidence, question ranking, and experiments.</p></article>
       </div>
@@ -254,7 +254,7 @@ footer a + a { margin-left:12px }
     </div>
   </section>
 </main>
-<footer><div class="shell"><strong>Eidos · Built in Rust</strong><div><a href="https://github.com/tongmd/eidos">GitHub</a><a href="https://stonezhang.com/">stonezhang.com</a></div></div></footer>
+<footer><div class="shell"><strong>Eidos — Built in Rust</strong><div><a href="https://github.com/tongmd/eidos">GitHub</a><a href="https://stonezhang.com/">stonezhang.com</a></div></div></footer>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -293,9 +293,9 @@ function comparisonMarkup(report) {
   const publishable = valid && report.mock === false;
   const results = publishable ? report.suites : [];
   const meta = !publishable ? '<p>Head-to-head results are awaiting publication.</p>' :
-    `<p><strong>${escapeHtml(report.harness)} harness</strong> ·
-    ${number(report.tasks_per_suite)} planned tasks per suite · ${number(report.budget)} steps per run ·
-    ${number(report.successful_runs)} successful arm runs · seed ${escapeHtml(report.seed)} · Pyro ${report.pyro ? 'enabled' : 'disabled'}.</p>
+    `<p><strong>${escapeHtml(report.harness)} harness</strong>,
+    ${number(report.tasks_per_suite)} planned tasks per suite, ${number(report.budget)} steps per run,
+    ${number(report.successful_runs)} successful arm runs, seed ${escapeHtml(report.seed)}, Pyro ${report.pyro ? 'enabled' : 'disabled'}.</p>
     <p class="muted">Arms share task seeds and step budgets. Counts reflect available scores. Paired differences compare Eidos-full with Bare on tasks scored by both arms.</p>`;
   const cards = suites.map(([key,name]) => {
     const suite = results.find(result => result.suite === key);
