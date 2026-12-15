@@ -15,4 +15,5 @@ adapters/.venv/
 adapters/uv.lock
 site/.wrangler/
 *.redb
+/eval-compare.json
 

@@ -161,7 +161,7 @@ footer a + a { margin-left:12px }
 <body>
 <header class="site-top" id="top">
   <div class="shell">
-    <a class="brand" href="#top"><img src="/eidos-logo.svg" alt="" width="29" height="29">Eidos</a>
+    <a class="brand" href="#top"><img src="/favicon-96x96.png" alt="" width="29" height="29" style="border-radius:6px">Eidos</a>
     <nav aria-label="Site navigation">
       <a href="#method">Method</a><a href="#benchmarks">Benchmarks</a><a href="#architecture">Architecture</a>
       <a href="https://github.com/tongmd/eidos">GitHub</a><a href="#apply" class="button primary">Request Access</a>
@@ -311,15 +311,14 @@ function comparisonMarkup(report) {
   }).join('');
   const rows = results.flatMap(suite => Object.entries(suite.summary ?? {}).map(([metric,summary]) => {
     const paired = summary.paired;
-    const ci = Number.isFinite(paired?.low) && Number.isFinite(paired?.high) ? ` [${number(paired.low)}, ${number(paired.high)}]` : '';
     return `<tr><th scope="row">${escapeHtml(suites.find(([key]) => key === suite.suite)?.[1] ?? suite.suite)}<br>
       <small>${escapeHtml(metricName(metric))}</small></th>
-      ${arms.map(([arm]) => `<td><strong>${number(summary.means[arm])}</strong><small>n=${summary.counts[arm] ?? 0}</small></td>`).join('')}
-      <td>${paired ? `${number(paired.mean)}${ci}<br><small>n=${paired.n}</small>` : '—'}</td></tr>`;
+      ${arms.map(([arm]) => `<td><strong>${number(summary.means[arm])}</strong></td>`).join('')}
+      <td>${paired ? number(paired.mean) : '—'}</td></tr>`;
   })).join('');
   return `<div class="card inset benchmark-meta">${meta}</div><div class="comparison">${cards}</div>
     ${rows ? `<div class="card table-wrap"><table><thead><tr><th>Suite / Metric</th>
-      ${arms.map(([,name]) => '<th>' + name + '</th>').join('')}<th>Paired Δ (95% CI)</th>
+      ${arms.map(([,name]) => '<th>' + name + '</th>').join('')}<th>Paired Gain</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
 }
 // Recorded observations from the Eidos PhaseShift-Physics demonstration, in acquisition order.

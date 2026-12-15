@@ -244,7 +244,7 @@ enum Command {
     Change {
         id: String,
         expected: u64,
-        record: Record,
+        record: Box<Record>,
     },
 }
 
@@ -279,6 +279,7 @@ fn apply(state: &mut Snapshot, cmd: Command) -> Result<(Outcome, Option<Change>)
             expected,
             record,
         } => {
+            let record = *record;
             let workspace = state.workspaces.get(&id).ok_or(WorkspaceNotFound)?;
             if let Some((key, hash)) = record.receipt()?
                 && let Some((previous, event)) = workspace.receipts.get(&key)
@@ -491,7 +492,7 @@ fn recover(db: &Database, state: &mut Snapshot) -> Result<()> {
             Command::Change {
                 id,
                 expected: 0,
-                record,
+                record: Box::new(record),
             },
         )?;
         changes.extend(change);
@@ -642,7 +643,7 @@ impl WorkspaceEngine {
             .submit(Command::Change {
                 id: id.into(),
                 expected,
-                record,
+                record: Box::new(record),
             })
             .await?
             .1)

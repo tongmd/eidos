@@ -98,11 +98,15 @@ fn home(id: &str, branch: &str) -> Result<PathBuf> {
     )
 }
 fn prepare(id: &str, b: &mut SessionBranch, repo: Option<&str>) -> Result<()> {
-    let dir = home(id, &b.id)?;
+    let mut dir = home(id, &b.id)?;
+    if dir.exists() {
+        dir = home(id, &format!("{}-{}", b.id, &uuid()[..8]))?;
+    }
     std::fs::create_dir_all(dir.parent().unwrap())?;
     if let Some(repo) = repo.map(Path::new)
         && let Ok(head) = repo::git(repo, &["rev-parse", "--verify", "HEAD"])
     {
+        let _ = repo::git(repo, &["worktree", "prune"]);
         repo::git(
             repo,
             &[
