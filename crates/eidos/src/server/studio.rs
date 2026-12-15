@@ -2,13 +2,31 @@ use super::*;
 use axum::http::HeaderMap;
 use eidos_infer::curiosity::Question;
 use eidos_runtime::workspace_store::{
-    CreateWorkspaceReq, LiteratureRequest, MutationRequest, Overloaded, Stale, ViewQuery,
-    VisualRequest, WorkspaceEngine, WorkspaceNotFound, WorkspaceOp, WorkspaceStorageError,
+    BranchRequest, CreateWorkspaceReq, LiteratureRequest, MessageRequest, MutationRequest,
+    Overloaded, Stale, ViewQuery, VisualRequest, WorkspaceEngine, WorkspaceNotFound, WorkspaceOp,
+    WorkspaceStorageError,
 };
 use serde::Serialize;
 
 pub(super) fn routes(engine: WorkspaceEngine) -> Router {
     Router::new()
+        .route(
+            "/api/agents/providers",
+            get(|| async { reply(eidos_runtime::agents::providers()) }),
+        )
+        .route("/api/workspaces/{id}/messages", post(message))
+        .route("/api/workspaces/{id}/messages/cancel", post(cancel))
+        .route("/api/workspaces/{id}/branches", post(branch))
+        .route("/api/workspaces/{id}/branches/{branch}/merge", post(merge))
+        .route("/api/workspaces/{id}/protocol/scan", post(scan))
+        .route("/api/workspaces/{id}/protocol/approve", post(approve))
+        .route("/api/workspaces/{id}/trials/run", post(trial))
+        .route(
+            "/api/workspaces/{id}/strategies/{strategy}/invoke",
+            post(invoke),
+        )
+        .route("/api/workspaces/{id}/cube/toggle-blind", post(blind))
+        .route("/api/workspaces/{id}/files", get(files))
         .route("/api/workspaces", get(list).post(create))
         .route("/api/workspaces/{id}", get(view))
         .route("/api/workspaces/{id}/graph", get(graph))
@@ -20,7 +38,166 @@ pub(super) fn routes(engine: WorkspaceEngine) -> Router {
         .route("/api/workspaces/{id}/visuals", post(visual))
         .route("/api/workspaces/{id}/events", get(events))
         .route("/api/eval/compare", get(compare))
+        .layer(axum::middleware::from_fn(local_access))
         .with_state(engine)
+}
+
+// A local agent has the permissions of the user running Eidos. Do not expose it
+// through a wildcard bind, cross-site form, or DNS rebinding.
+async fn local_access(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    use axum::extract::ConnectInfo;
+    let headers = req.headers();
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
+    let local = host.is_none_or(|h| {
+        h.parse::<axum::http::uri::Authority>().is_ok_and(|a| {
+            let name = a.host().trim_matches(['[', ']']);
+            name.eq_ignore_ascii_case("localhost")
+                || name
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        })
+    });
+    let foreign = headers.get(header::ORIGIN).is_some_and(|v| {
+        v.to_str()
+            .ok()
+            .and_then(|v| v.split_once("://"))
+            .map(|v| v.1)
+            != host
+    });
+    if !local
+        || foreign
+        || req
+            .extensions()
+            .get::<ConnectInfo<std::net::SocketAddr>>()
+            .is_some_and(|c| !c.0.ip().is_loopback())
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(req).await
+}
+#[derive(Default, Deserialize)]
+struct Options {
+    branch_id: Option<String>,
+    mode: Option<String>,
+    repo_path: Option<String>,
+    blind_mode: Option<bool>,
+    #[serde(alias = "trial_id", alias = "action", alias = "kind", alias = "name")]
+    trial: Option<String>,
+    #[serde(alias = "client_id", alias = "run_id")]
+    idempotency_key: Option<String>,
+    #[serde(default)]
+    args: serde_json::Value,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+impl Options {
+    fn arguments(&mut self) -> serde_json::Value {
+        if self.args.is_null() {
+            serde_json::Value::Object(std::mem::take(&mut self.extra))
+        } else {
+            self.args.take()
+        }
+    }
+}
+async fn message(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    Json(r): Json<MessageRequest>,
+) -> StudioResult {
+    Ok(reply(e.message(&id, r).await?))
+}
+async fn branch(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    Json(r): Json<BranchRequest>,
+) -> StudioResult {
+    Ok(reply(e.create_branch(&id, r).await?))
+}
+async fn cancel(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    r: Option<Json<Options>>,
+) -> StudioResult {
+    let r = r.unwrap_or_default().0;
+    e.cancel(&id, r.branch_id.as_deref().unwrap_or("main"))
+        .await?;
+    Ok(reply(serde_json::json!({"cancelled":true})))
+}
+async fn merge(
+    State(e): State<WorkspaceEngine>,
+    Path((id, b)): Path<(String, String)>,
+    r: Option<Json<Options>>,
+) -> StudioResult {
+    Ok(reply(
+        e.merge_branch(
+            &id,
+            &b,
+            r.unwrap_or_default()
+                .mode
+                .as_deref()
+                .unwrap_or("evidence_only"),
+        )
+        .await?,
+    ))
+}
+async fn scan(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    r: Option<Json<Options>>,
+) -> StudioResult {
+    Ok(reply(
+        e.scan_protocol(&id, r.unwrap_or_default().0.repo_path)
+            .await?,
+    ))
+}
+async fn approve(State(e): State<WorkspaceEngine>, Path(id): Path<String>) -> StudioResult {
+    Ok(reply(e.approve_protocol(&id).await?))
+}
+async fn trial(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    Json(mut r): Json<Options>,
+) -> StudioResult {
+    let t = r
+        .trial
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("trial required"))?;
+    Ok(reply(
+        e.run_trial(&id, &t, r.arguments(), r.idempotency_key)
+            .await?,
+    ))
+}
+async fn invoke(
+    State(e): State<WorkspaceEngine>,
+    Path((id, s)): Path<(String, String)>,
+    r: Option<Json<Options>>,
+) -> StudioResult {
+    let mut r = r.unwrap_or_default().0;
+    Ok(reply(
+        e.invoke_strategy(&id, &s, r.arguments(), r.idempotency_key)
+            .await?,
+    ))
+}
+async fn blind(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    r: Option<Json<Options>>,
+) -> StudioResult {
+    Ok(reply(
+        e.toggle_blind(&id, r.unwrap_or_default().blind_mode)
+            .await?,
+    ))
+}
+#[derive(Deserialize)]
+struct FilesQuery {
+    path: Option<String>,
+}
+async fn files(
+    State(e): State<WorkspaceEngine>,
+    Path(id): Path<String>,
+    Query(q): Query<FilesQuery>,
+) -> StudioResult {
+    Ok(reply(e.files(&id, q.path).await?))
 }
 
 struct StudioError(anyhow::Error);
@@ -234,16 +411,34 @@ pub(super) async fn seed(engine: &WorkspaceEngine) -> Result<()> {
     if engine.list_workspaces().is_empty() {
         for (preset, title, goal, domain) in [
             (
+                "cube-commutator",
+                "Corner cycles",
+                "Find and reuse a three-corner cycle.",
+                "Permutation groups",
+            ),
+            (
+                "validation-leakage",
+                "Validation leakage",
+                "Test predictions on unseen buildings.",
+                "Regression",
+            ),
+            (
+                "zero-double-spend",
+                "Concurrent reservations",
+                "Verify retry and balance invariants.",
+                "Concurrency",
+            ),
+            (
+                "newtonbench",
+                "NewtonBench",
+                "Discover a law using upstream experiments.",
+                "Physics",
+            ),
+            (
                 "dugongs-growth",
                 "Dugong growth",
                 "Compare body length growth curves.",
                 "Ecology",
-            ),
-            (
-                "dna-promoter",
-                "Promoter reporter observations",
-                "Compare explanations for reporter readings.",
-                "Biology",
             ),
         ] {
             engine
@@ -253,6 +448,7 @@ pub(super) async fn seed(engine: &WorkspaceEngine) -> Result<()> {
                     goal: goal.into(),
                     domain: domain.into(),
                     budget: 6,
+                    ..Default::default()
                 })
                 .await?;
         }

@@ -424,6 +424,7 @@ impl Drop for Writer {
 
 #[derive(Clone)]
 pub struct Ledger {
+    db: Arc<Database>,
     writer: Arc<Writer>,
     snapshot: Arc<ArcSwap<LedgerSnapshot>>,
     sandbox: Sandbox,
@@ -431,6 +432,9 @@ pub struct Ledger {
 }
 
 impl Ledger {
+    pub fn db(&self) -> Arc<Database> {
+        self.db.clone()
+    }
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_budget(path, 32_000)
     }
@@ -451,7 +455,7 @@ impl Ledger {
             }
         }
         let artifacts = ArtifactStore::new(path.with_extension("artifacts"))?;
-        let db = Database::create(path)?;
+        let db = Arc::new(Database::create(path)?);
         let tx = db.begin_write()?;
         {
             let mut meta = tx.open_table(META)?;
@@ -476,6 +480,7 @@ impl Ledger {
         let snapshot = Arc::new(ArcSwap::from_pointee(state));
         let publish = snapshot.clone();
         let (sender, mut receiver) = mpsc::channel::<Request>(64);
+        let shared = db.clone();
         let handle = std::thread::Builder::new()
             .name("eidos-ledger".into())
             .spawn(move || {
@@ -534,6 +539,7 @@ impl Ledger {
                 }
             })?;
         Ok(Self {
+            db: shared,
             writer: Arc::new(Writer {
                 sender: Some(sender),
                 handle: Some(handle),

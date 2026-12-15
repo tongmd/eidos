@@ -33,6 +33,15 @@ enum ToolCall {
     },
     InspectLedger(Inspect),
     CallInstrument(Instrument),
+    InvokeStrategy {
+        #[serde(alias = "workspace")]
+        workspace_id: String,
+        #[serde(alias = "strategy", alias = "handle")]
+        strategy_id: String,
+        #[serde(default)]
+        args: Value,
+        idempotency_key: Option<String>,
+    },
     GraphInspect {
         workspace_id: Option<String>,
         #[serde(flatten)]
@@ -207,6 +216,16 @@ impl Dispatcher {
                 )
             }
             ToolCall::CallInstrument(call) => instrument::call(&self.kernel, call).await,
+            ToolCall::InvokeStrategy {
+                workspace_id,
+                strategy_id,
+                args,
+                idempotency_key,
+            } => Ok(json!(
+                self.workspaces
+                    .invoke_strategy(&workspace_id, &strategy_id, args, idempotency_key)
+                    .await?
+            )),
             ToolCall::GraphInspect { workspace_id, view } => {
                 let Some(id) = workspace_id else {
                     return Ok(json!({"workspaces":self.workspaces.list_workspaces()}));
@@ -291,6 +310,8 @@ fn tools() -> Value {
                 "limit":{"type":"integer","minimum":0,"maximum":100},"id":{"type":"string"},"other_id":{"type":"string"}}),json!([]))},
         {"name":"call_instrument","description":"Simplify with egg or verify a Z3 divergence witness",
             "inputSchema":object(json!({"instrument":{"enum":["egg_simplify","z3_divergence"]},"payload":{"type":"object"}}),json!(["instrument","payload"]))},
+        {"name":"invoke_strategy","description":"Invoke a certified workspace strategy by ID or handle",
+            "inputSchema":object(json!({"workspace_id":{"type":"string"},"strategy_id":{"type":"string"},"args":{"type":"object"},"idempotency_key":{"type":"string"}}),json!(["workspace_id","strategy_id"]))},
         {"name":"graph_inspect","description":"List workspaces or inspect a projected graph and its evidence",
             "inputSchema":object(json!({"workspace_id":{"type":"string"},"zoom_level":{"type":"integer","minimum":0},"expanded_concepts":{"type":"array","items":{"type":"string"}}}),json!([]))},
         {"name":"graph_mutate","description":"Apply an idempotent graph operation at the expected workspace sequence",

@@ -1,4 +1,10 @@
+mod labs;
+pub(crate) mod project;
+mod repo;
 mod research;
+pub(crate) mod sessions;
+pub use project::*;
+pub use sessions::{BranchRequest, MessageRequest};
 mod store;
 
 use anyhow::{Result, ensure};
@@ -22,7 +28,7 @@ pub struct WorkspaceNotFound;
 #[error("workspace storage unavailable: {0}")]
 pub struct WorkspaceStorageError(String);
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreateWorkspaceReq {
     pub title: String,
     pub goal: String,
@@ -30,6 +36,18 @@ pub struct CreateWorkspaceReq {
     pub budget: u64,
     #[serde(default)]
     pub preset: Option<String>,
+    #[serde(default)]
+    pub origin: Option<ProjectOrigin>,
+    #[serde(default)]
+    pub repo_path: Option<String>,
+    #[serde(default)]
+    pub overleaf_url: Option<String>,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub blind_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -146,6 +164,14 @@ pub struct WorkspaceView {
     pub literature: Vec<NodeKind>,
     pub recent_events: Vec<Arc<GraphEvent>>,
     pub math_audit: MathAudit,
+    pub origin: ProjectOrigin,
+    pub claims: Vec<ClaimItem>,
+    pub playbook: Vec<StrategyItem>,
+    pub protocol: Option<ProtocolState>,
+    pub branches: Vec<SessionBranch>,
+    pub stream: Vec<StreamItem>,
+    pub lab_state: Option<Value>,
+    pub compiled_playbook_prompt: String,
 }
 
 pub use eidos_infer::belief::BeliefReport;

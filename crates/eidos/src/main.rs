@@ -8,6 +8,7 @@ mod lab;
 mod mcp;
 mod real_oracle;
 mod server;
+mod strategy_cli;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -23,6 +24,16 @@ struct Args {
 #[derive(Subcommand)]
 enum Commands {
     BenchConcurrency,
+    InvokeStrategy {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        workspace: String,
+        #[arg(long)]
+        strategy: String,
+        #[arg(long, default_value = "{}")]
+        args: serde_json::Value,
+    },
     EvalCompare(eval_compare::Options),
     Mcp {
         #[arg(long)]
@@ -107,6 +118,15 @@ fn emit(output: Option<PathBuf>, text: &str) -> Result<()> {
 #[tokio::main]
 async fn main() -> Result<()> {
     match Args::parse().command {
+        Commands::InvokeStrategy {
+            db,
+            workspace,
+            strategy,
+            args,
+        } => println!(
+            "{}",
+            strategy_cli::invoke(db, workspace, strategy, args).await?
+        ),
         Commands::BenchConcurrency => println!(
             "{}",
             serde_json::to_string_pretty(&concurrency::run().await?)?
@@ -121,9 +141,11 @@ async fn main() -> Result<()> {
         } => {
             let path = db.map_or_else(default_db, Ok)?;
             let ledger = Ledger::open_with_budget(&path, eidos_runtime::kernel::units(budget)?)?;
+            let workspaces = WorkspaceEngine::open_shared(ledger.db())?.with_cli_db(&path)?;
+            strategy_cli::listen(&path, workspaces.clone())?;
             mcp::serve(
                 eidos_runtime::kernel::Kernel::new(ledger),
-                WorkspaceEngine::open(path.with_extension("workspaces.redb"))?,
+                workspaces,
                 episode::Episode::new(
                     oracle_program,
                     oracle_args,
@@ -140,7 +162,8 @@ async fn main() -> Result<()> {
         } => {
             let path = db.map_or_else(default_db, Ok)?;
             let ledger = Ledger::open(&path)?;
-            let workspaces = WorkspaceEngine::open(path.with_extension("workspaces.redb"))?;
+            let workspaces = WorkspaceEngine::open_shared(ledger.db())?.with_cli_db(&path)?;
+            strategy_cli::listen(&path, workspaces.clone())?;
             server::serve(&host, port, ledger, workspaces, seed_demo).await?;
         }
         Commands::Bench {

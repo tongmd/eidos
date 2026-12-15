@@ -712,6 +712,8 @@ dependencies = [
  "eidos-infer",
  "eidos-lit",
  "eidos-sandbox",
+ "libc",
+ "rand 0.8.8",
  "rayon",
  "redb",
  "serde",

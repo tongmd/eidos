@@ -48,7 +48,14 @@ impl Mcp {
                 .as_array()
                 .unwrap()
                 .len(),
-            10
+            11
+        );
+        assert!(
+            server.request("tools/list", json!({}))?["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["name"] == "invoke_strategy")
         );
         Ok(server)
     }
@@ -174,7 +181,7 @@ async fn workspace_tools_share_the_durable_studio_store() -> Result<()> {
     use eidos_runtime::workspace_store::{CreateWorkspaceReq, WorkspaceEngine};
     let dir = tempfile::tempdir()?;
     let db = dir.path().join("mcp.redb");
-    let engine = WorkspaceEngine::open(db.with_extension("workspaces.redb"))?;
+    let engine = WorkspaceEngine::open(&db)?;
     let workspace = engine
         .create_workspace(CreateWorkspaceReq {
             title: "Dugongs".into(),
@@ -182,6 +189,7 @@ async fn workspace_tools_share_the_durable_studio_store() -> Result<()> {
             domain: "Ecology".into(),
             budget: 4,
             preset: Some("dugongs-growth".into()),
+            ..Default::default()
         })
         .await?;
     // The actor owns the database, so let the originating runtime close it before opening stdio MCP.

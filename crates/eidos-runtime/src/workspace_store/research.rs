@@ -399,10 +399,18 @@ fn candidates(workspace: &Workspace, beliefs: &BeliefReport) -> Result<Vec<(usiz
     let Some(name) = workspace.info.request.preset.as_deref() else {
         return Ok(vec![]);
     };
+    if labs::special(name) {
+        return Ok(vec![]);
+    }
     let preset = preset(name)?;
     let mut candidates = Vec::new();
     for (index, &(x, _)) in preset.data.iter().enumerate().skip(3) {
-        if workspace.measured.contains(&index) {
+        if workspace.measured.contains(&index)
+            || workspace
+                .active_runs
+                .values()
+                .any(|r| r.candidate == Some(index))
+        {
             continue;
         }
         let predictions = beliefs
@@ -496,7 +504,7 @@ pub(super) fn experiment_ops(workspace: &Workspace, index: usize) -> Result<Vec<
     ensure!(index >= 3, "initial evidence is already available");
     let point = *preset.data.get(index).context("unknown experiment index")?;
     let evidence = measurement(name, point, preset.sigma)?;
-    let mut graph = workspace.graph.clone();
+    let mut graph = (*workspace.graph).clone();
     graph.add_node(evidence.clone())?;
     Ok(vec![
         WorkspaceOp::RecordEvidence {
@@ -583,7 +591,16 @@ pub(super) fn view(
     expanded: &BTreeSet<NodeId>,
 ) -> Result<WorkspaceView> {
     let graph = &workspace.graph;
-    let beliefs = beliefs(graph)?;
+    let mut beliefs = beliefs(graph)?;
+    // Tutorial claims are independent propositions, not mutually exclusive models.
+    for c in &workspace.project.claims {
+        if let Some((&id,_))=graph.nodes().iter().find(|(_,n)|matches!(n,NodeKind::Hypothesis{grounder:GrounderSpec::FormalCheck(name),..} if name==&c.id))
+            && let Some(b)=beliefs.nodes.get_mut(&id){
+            use eidos_infer::belief::{EpistemicStatus,entropy};
+            b.probability=c.posterior;b.entropy=entropy(c.posterior);
+            b.status=match c.state.as_str(){"refuted"=>EpistemicStatus::Falsified,"established"=>EpistemicStatus::Verified,_=>EpistemicStatus::Underdetermined};
+        }
+    }
     let experiments = candidates(workspace, &beliefs)?;
     let mut questions = experiments
         .iter()
@@ -608,7 +625,7 @@ pub(super) fn view(
         }
     }
     hypotheses.sort_by(|a, b| b.0.total_cmp(&a.0));
-    if questions.is_empty() && literature.is_empty() {
+    if questions.is_empty() && literature.is_empty() && workspace.project.claims.is_empty() {
         questions.extend(
             graph
                 .nodes()
@@ -635,13 +652,21 @@ pub(super) fn view(
             probability * 100.0
         ));
     }
-    if workspace.info.request.preset.is_some() {
+    if workspace.project.origin == ProjectOrigin::Tutorial {
         summary_findings.push("The preset uses simulated demonstration observations.".into());
     }
     summary_findings.push(format!(
         "The model leaves {:.1}% probability for explanations outside the current graph.",
         beliefs.open_world_mass * 100.
     ));
+    if !workspace.project.claims.is_empty() {
+        summary_findings = workspace
+            .project
+            .claims
+            .iter()
+            .map(|c| format!("{} ({}) {}", c.title, c.state, c.posterior))
+            .collect();
+    }
     let entropy = beliefs
         .log_posteriors
         .values()
@@ -663,6 +688,19 @@ pub(super) fn view(
     };
     Ok(WorkspaceView {
         workspace: workspace.info.clone(),
+        origin: workspace.project.origin,
+        claims: workspace.project.claims.clone(),
+        playbook: workspace.project.playbook.clone(),
+        branches: workspace.project.branches.clone(),
+        protocol: workspace.project.protocol.clone(),
+        stream: workspace
+            .project
+            .stream
+            .iter()
+            .map(|item| (**item).clone())
+            .collect(),
+        lab_state: workspace.project.lab_state.clone(),
+        compiled_playbook_prompt: workspace.project.prompt(&workspace.info),
         graph: serde_json::to_value(graph.project_view(zoom, expanded))?,
         summary_findings,
         next_questions: rank_with(workspace, &beliefs, &questions)?
@@ -674,7 +712,7 @@ pub(super) fn view(
             })
             .collect(),
         abstraction_signal: AbstractionAdvisor::evaluate(graph, &beliefs),
-        visuals: workspace.visuals.clone(),
+        visuals: (*workspace.visuals).clone(),
         literature,
         recent_events: workspace.events.iter().rev().take(20).cloned().collect(),
         math_audit,

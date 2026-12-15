@@ -65,6 +65,18 @@ pub struct Regression {
     pub error: Option<String>,
 }
 
+impl Regression {
+    fn scientific_ll(&self) -> f64 {
+        if self.hard {
+            f64::NEG_INFINITY
+        } else if self.error.is_some() {
+            0.0
+        } else {
+            self.log_likelihood.unwrap_or(0.0)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Evaluation {
     pub probes: Vec<Option<Prediction>>,
@@ -139,16 +151,13 @@ impl LabSnapshot {
                         &eval.probes,
                         eval.rows
                             .iter()
+                            .filter(|(_, r)| r.error.is_none() || r.hard)
                             .map(|(_, r)| &r.prediction)
                             .collect::<Vec<_>>(),
                     ))
                     .expect("validated predictive laws")
                 };
-                let likelihood = eval
-                    .rows
-                    .iter()
-                    .map(|(_, r)| r.log_likelihood.unwrap_or(f64::NEG_INFINITY))
-                    .sum();
+                let likelihood = eval.rows.iter().map(|(_, r)| r.scientific_ll()).sum();
                 FamilyMember {
                     id,
                     behavior,
@@ -157,7 +166,33 @@ impl LabSnapshot {
                 }
             })
             .collect();
-        stats::family_posterior(&members, self.baseline_ll)
+        // When every theory failed to execute, even the escape model must stay
+        // neutral. Otherwise a row of failures silently reweights all families.
+        let baseline = if self
+            .theories
+            .values()
+            .any(|a| a.evaluation.rows.iter().any(|(_, r)| r.error.is_some()))
+        {
+            self.observations
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    self.theories.values().any(|a| {
+                        a.evaluation
+                            .rows
+                            .get(*i)
+                            .is_some_and(|(_, r)| r.error.is_none() || r.hard)
+                    })
+                })
+                .map(|(_, (_, obs))| {
+                    stats::baseline_log_prob(&obs.measurement.noise_model, &obs.measurement.outcome)
+                        .expect("validated measurement")
+                })
+                .sum()
+        } else {
+            self.baseline_ll
+        };
+        stats::family_posterior(&members, baseline)
     }
 
     pub fn reports(&self) -> (&[EvalReport], f64) {
@@ -179,17 +214,18 @@ impl LabSnapshot {
             .theories
             .par_iter()
             .map(|(&id, a)| {
-                let ll: Option<f64> = a
+                let ll: f64 = a
                     .evaluation
                     .rows
                     .iter()
-                    .map(|(_, r)| r.log_likelihood)
+                    .map(|(_, r)| r.scientific_ll())
                     .sum();
-                let ll = ll.filter(|x| x.is_finite());
+                let ll = ll.is_finite().then_some(ll);
                 let mut worst = a
                     .evaluation
                     .rows
                     .iter()
+                    .filter(|(_, row)| row.error.is_none() || row.hard)
                     .map(|(id, row)| (*id, row.log_likelihood))
                     .collect::<Vec<_>>();
                 worst.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -577,6 +613,68 @@ impl Kernel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn failed_prediction_is_scientifically_neutral() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let k = Kernel::new(Ledger::open(dir.path().join("neutral.redb"))?);
+        for source in ["x", "(* 2 x)"] {
+            k.submit(serde_json::from_value(
+                serde_json::json!({"source_code":source}),
+            )?)
+            .await?;
+        }
+        let mut lab = k.ledger.view().lab.clone();
+        let before = lab.weights.clone();
+        let active = lab.theories.values_mut().next().unwrap();
+        Arc::make_mut(&mut active.evaluation).rows.push((
+            ContentHash::default(),
+            Regression {
+                prediction: None,
+                log_likelihood: None,
+                hard: false,
+                error: Some("timeout".into()),
+            },
+        ));
+        lab.refresh_reports();
+        assert_eq!(before, lab.weights);
+        assert!(
+            lab.reports
+                .iter()
+                .any(|r| r.execution_errors == 1 && r.total_log_likelihood == Some(0.0))
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn all_predictions_fail_without_moving_escape_mass() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let k = Kernel::new(Ledger::open(dir.path().join("infra.redb"))?);
+        for source in ["x", "(* 2 x)"] {
+            k.submit(serde_json::from_value(
+                serde_json::json!({"source_code":source}),
+            )?)
+            .await?;
+        }
+        let old = k.ledger.view();
+        let run = k.reserve(Inputs::new(), 1, None).await?;
+        k.settle(
+            run,
+            Ok(Measurement {
+                outcome: Value::Float(42.),
+                noise_model: NoiseModel::Exact,
+            }),
+        )
+        .await?;
+        let new = k.ledger.view();
+        assert!(new.lab.reports.iter().all(|r| r.execution_errors == 1));
+        assert_eq!(new.lab.weights, old.lab.weights);
+        assert_eq!(
+            new.lab.baseline_log_posterior,
+            old.lab.baseline_log_posterior
+        );
+        Ok(())
+    }
 
     #[tokio::test]
     async fn interrupted_reservation_replays_and_settles_once() -> Result<()> {

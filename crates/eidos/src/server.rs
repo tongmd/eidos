@@ -51,7 +51,13 @@ pub async fn serve(
     }
     let listener = tokio::net::TcpListener::bind((host, port)).await?;
     eprintln!("Eidos listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router(app).merge(studio::routes(workspaces))).await?;
+    axum::serve(
+        listener,
+        router(app)
+            .merge(studio::routes(workspaces))
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 fn router(app: App) -> Router {
@@ -80,6 +86,10 @@ fn router(app: App) -> Router {
         .route(
             "/benchmark.json",
             get(|| async { asset("application/json", BENCHMARK) }),
+        )
+        .route(
+            "/favicon.svg",
+            get(|| async { asset("image/svg+xml", include_str!("../../../assets/favicon.svg")) }),
         )
         .route(
             "/favicon.ico",

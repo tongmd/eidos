@@ -39,6 +39,7 @@ pub async fn run() -> Result<Json> {
     let runtime = tokio::runtime::Handle::current();
     let mut report = tokio::task::spawn_blocking(move || run_threads(runtime)).await??;
     report["workspaces"] = run_workspaces().await?;
+    report["keyed_reservations"] = run_keyed().await?;
     Ok(report)
 }
 
@@ -220,6 +221,7 @@ async fn run_workspaces() -> Result<Json> {
                 domain: "Ecology".into(),
                 budget: WORKSPACE_BUDGET,
                 preset: Some("dugongs-growth".into()),
+                ..Default::default()
             })
             .await?;
         ids.push(workspace.id);
@@ -358,5 +360,81 @@ async fn run_workspaces() -> Result<Json> {
         "read_latency":latency(read_times),"write_latency":latency(write_times),
         "redb_commits":engine.commits(),"stale_cas_rejections":rejections,
         "assertions":{"lost_updates":0,"budget_overspend":0,"duplicate_settlements":0}}),
+    )
+}
+
+async fn run_keyed() -> Result<Json> {
+    use eidos_runtime::workspace_store::{CreateWorkspaceReq, WorkspaceEngine};
+    use std::{collections::BTreeSet, sync::Arc};
+    const LIMIT: u64 = 64;
+    let dir = tempfile::tempdir()?;
+    let ledger = Ledger::open(dir.path().join("shared.redb"))?;
+    let e = WorkspaceEngine::open_shared(ledger.db())?;
+    let id = Arc::new(
+        e.create_workspace(CreateWorkspaceReq {
+            title: "Keyed contention".into(),
+            goal: "Retry settlement".into(),
+            domain: "concurrency".into(),
+            preset: Some("zero-double-spend".into()),
+            budget: LIMIT,
+            ..Default::default()
+        })
+        .await?
+        .id,
+    );
+    let view = || e.get_workspace_view(&id, 0, &BTreeSet::new());
+    let claims = view()?.claims;
+    let mut jobs = tokio::task::JoinSet::new();
+    for n in 0..LIMIT * 4 {
+        let (e, id) = (e.clone(), id.clone());
+        jobs.spawn(async move { e.reserve_run(&id, &format!("r{}", n % LIMIT), 1).await });
+    }
+    let mut runs = vec![];
+    while let Some(result) = jobs.join_next().await {
+        runs.push(result??);
+    }
+    ensure!(view()?.workspace.reserved == LIMIT, "lost reservation");
+    ensure!(
+        e.reserve_run(&id, "overspend", 1).await.is_err(),
+        "budget overspend"
+    );
+    let mut jobs = tokio::task::JoinSet::new();
+    for r in runs {
+        let (e, id) = (e.clone(), id.clone());
+        jobs.spawn(async move { e.settle_run(&id, &r, true).await });
+    }
+    for i in 0..LIMIT {
+        let (e, id) = (e.clone(), id.clone());
+        jobs.spawn(async move {
+            e.run_trial(
+                &id,
+                "simulate_infra_error",
+                Json::Null,
+                Some(format!("failure{}", i % 16)),
+            )
+            .await
+        });
+    }
+    let mut receipts = BTreeSet::new();
+    while let Some(result) = jobs.join_next().await {
+        receipts.insert(result??.seq);
+    }
+    let after = view()?;
+    ensure!(
+        after.workspace.spent == LIMIT && after.workspace.reserved == 0,
+        "budget mismatch"
+    );
+    ensure!(
+        after.workspace.seq == 1 + 2 * LIMIT + 16 && receipts.len() == LIMIT as usize + 16,
+        "duplicate or missing settlements"
+    );
+    ensure!(
+        after.claims == claims && after.stream.len() == 16,
+        "failure changed belief or lost events"
+    );
+    Ok(
+        json!({"distinct_runs":LIMIT,"duplicate_attempts":LIMIT*3,"infra_errors":16,"assertions":{
+            "lost_updates":0,"budget_overspend":0,"duplicate_settlements":0,"infra_error_belief_corruption":0
+        }}),
     )
 }
