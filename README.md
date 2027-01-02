@@ -391,4 +391,4 @@ cargo test --workspace &&
 ./target/debug/eidos bench-concurrency
 ```
 
-MIT licensed.
+Licensed under the [Apache License 2.0](LICENSE).

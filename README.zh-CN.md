@@ -301,4 +301,4 @@ cargo test --workspace &&
 ./target/debug/eidos bench-concurrency
 ```
 
-采用 MIT 许可证。
+采用 [Apache License 2.0](LICENSE)。
